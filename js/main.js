@@ -52,7 +52,7 @@ async function boot() {
   const msg = m => $('loadMsg').textContent = m;
   r = new THREE.WebGLRenderer({ canvas: $('gl'), antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' }); if (!r.capabilities.isWebGL2) throw new Error('WebGL 2 is missing'); r.autoClear = false; r.toneMapping = THREE.NoToneMapping; r.setPixelRatio(1); r.info.autoReset = false;
   $('gl').addEventListener('webglcontextlost', e => { e.preventDefault(); state = 'lost'; $('load').hidden = false; $('load').classList.remove('done'); msg('The iPad ran out of graphics memory. Reloading with a lighter picture.'); S.qual = 'light'; save(); setTimeout(() => location.reload(), 1800); });
-  const total = 55.93e6, tick = setInterval(() => { const k = Math.min(.99, A.stats.got / total); $('loadBar').style.width = k * 100 + '%'; $('loadNum').textContent = `${(A.stats.got / 1e6).toFixed(0)} of about ${total / 1e6 | 0} MB`; }, 120);
+  const total = 59.49e6, tick = setInterval(() => { const k = Math.min(.99, A.stats.got / total); $('loadBar').style.width = k * 100 + '%'; $('loadNum').textContent = `${(A.stats.got / 1e6).toFixed(0)} of about ${total / 1e6 | 0} MB`; }, 120);
   A.opts.half = !!Q.half; A.opts.r = r; A.opts.sq = new Squeezer(r); await A.ready; T = new Track(A.track(await A.json('track.json'))); plan = planSpeed(T, { mu: 1.38 }); T.plan = plan;
   msg('Growing 214,000 trees'); W = new World(T, Q); G = new Garage(); await Promise.all([W.init(), snd.fetch()]); U.uSky2.value.set(0, 1, 0, 0);
   msg('Rolling the car out'); await G.init(r, W, Q); fly = new Particles(W.scene, T, W, Q.fly); await fly.load(); fly.build(); fx = new Effects(W.scene, T, fly); wx = new Weather(W.scene, Q.rain); G.skies(r, wx); W.r = r; shadow = new CarShadow(G, Q.sh); cabin = new CabinShadow(G); r.initRenderTarget(shadow.rt); r.initRenderTarget(cabin.rt); // they must exist before the first piece of road is drawn
@@ -433,7 +433,7 @@ async function shoot() {
   const head = (h, x = '', m = '') => { $('fiHead').textContent = h; $('fiText').textContent = x; $('fiNote').textContent = m; }, bar = k => $('fiBar').style.width = k * 100 + '%'; head('Making the video', 'Getting ready', 'Keep this page open and the iPad awake until it is done.'); bar(0); $('fiSave').hidden = true; $('fiStop').textContent = 'Cancel'; $('fiStop').onclick = () => stop = true;
   const next = () => new Promise(f => { let d = false; const g = () => { if (!d) { d = true; f(); } }; requestAnimationFrame(g); setTimeout(g, 120); });
   try {
-    { const [w, h] = filmSize(); document.body.classList.add('filming'); r.setSize(w, h, false); post.size(w, h, w, h); post.scale = made = 1; cam.aspect = cam2.aspect = w / h; post.motion.stretch = FPS < 50 ? 42 / FPS : 1; } const from = Math.max(0, a - .8); rp.at(from, 0); await W.prefetch(me.s); W.flora.reset(); fresh(); let tile = W.tileAt(me.s); snd = { frame() { }, weather() { }, splash() { }, one() { }, mute() { }, set wetK(v) { } };
+    { const [w, h] = filmSize(); document.body.classList.add('filming'); r.setSize(w, h, false); post.size(w, h, w, h); post.scale = made = 1; cam.aspect = cam2.aspect = w / h; post.motion.stretch = FPS < 50 ? 42 / FPS : 1; post.exact = true; } const from = Math.max(0, a - .8); rp.at(from, 0); await W.prefetch(me.s); W.flora.reset(); fresh(); let tile = W.tileAt(me.s); snd = { frame() { }, weather() { }, splash() { }, one() { }, mute() { }, set wetK(v) { } };
     for (let i = Math.round((a - from) * FPS); i > 0; i--) { moment(a - i * D, D); if (!(i & 3)) await next(); } moment(a, 1e-4); f = await film(gl, live_.ready ? live_ : null, o); if (!f) throw new Error('none'); if (f.tape) snd = f.tape;
     const t0 = performance.now(); let drawn = 0; for (let i = 0; i < n && !stop; i++) {
       if (document.hidden) { await next(); i--; continue; } f.tape?.at(i * D); moment(a + i * D, D); await f.frame(i); drawn++; if (!(i % 6)) { bar(i / n); const left = (performance.now() - t0) / drawn * (n - i) / 1000; $('fiText').textContent = `Picture ${(i + 1).toLocaleString('en')} of ${n.toLocaleString('en')}` + (i > 60 ? `, about ${left > 90 ? Math.round(left / 60) + ' min' : Math.max(1, Math.round(left)) + ' s'} left` : ''); }
@@ -441,7 +441,7 @@ async function shoot() {
     }
     if (stop) f.close(); else { head('Making the video', 'Putting picture and sound together'); bar(1); out = await f.end(n * D); }
   } catch (e) { console.error(e); f?.close(); stop = true; head('That did not work', e.message === 'none' ? 'This browser cannot make videos. iPadOS 16.4 or newer can.' : 'The iPad stopped the recording. Try a shorter part of the replay.'); await new Promise(g => { $('fiStop').textContent = 'Close'; $('fiStop').onclick = g; }); }
-  snd = live_; post.motion.stretch = 1; document.body.classList.remove('filming'); [gov.now, gov.goal] = keepG; resize(); rp.at(back, 0); fresh(); W.prefetch(me.s).catch(() => 0);
+  snd = live_; post.motion.stretch = 1; post.exact = false; document.body.classList.remove('filming'); [gov.now, gov.goal] = keepG; resize(); rp.at(back, 0); fresh(); W.prefetch(me.s).catch(() => 0);
   if (out && !stop) await hand(out, f, n * D, o); rp.busy = false; last = performance.now(); W.flora.reset(); show('replay'); $('replay').classList.remove('off'); peek = 30;
 }
 // done: saving needs a tap of its own, or the iPad refuses it

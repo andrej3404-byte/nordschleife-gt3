@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { SUN, U, NT, LIGHT, KEEP } from './light.js';
 import { Flora } from './flora.js';
+import { frames } from './signs.js';
 import { b64, block, blocks } from './unpack.js';
 import { json, tilePack, shadePack, scenery, texture, fetchBuf } from './assets.js';
 
@@ -52,7 +53,7 @@ varying float vCl;
 #endif
 varying vec3 vP,vN; varying vec2 vUv,vSD; varying vec4 vC; uniform sampler2D uMap,uNR,uDet; uniform vec3 uTint,uMean; uniform float uTile,uRough,uMetal,uBump,uNTile,uLen,uAlpha; uniform sampler2D uScene; uniform mat4 uPV; uniform vec3 uPud; uniform vec4 uHeadP; uniform vec3 uHeadD; uniform sampler2D uShade,uLine;
 #ifdef CARSH
-uniform highp sampler2DShadow uCarSh; uniform sampler2D uCarAO; uniform mat4 uCarShM; uniform vec4 uCars[6]; uniform float uCarY[6]; uniform vec2 uShK;
+uniform highp sampler2DShadow uCarSh; uniform sampler2D uCarAO; uniform mat4 uCarShM; uniform vec4 uCars[6]; uniform float uCarN; uniform float uCarY[6]; uniform vec2 uShK;
 #endif
  uniform sampler2D uNoise; uniform float uRV;
 // smooth noise from a small tiling sheet: one look-up instead of four hashes, and it filters itself in the distance
@@ -75,8 +76,8 @@ vec4 cell(vec2 id,vec2 P,out float gloss){ vec2 c=vec2(id.x+.5*id.y,.8660254*id.
 // rings of raindrops: on tarmac everywhere, on soil and grass only where water stands
 vec2 rings(vec2 p,float t){ vec2 n=vec2(0.); for(int k=0;k<2;k++){ vec2 c=floor(p),f=fract(p)-.5; float h=h21(c+float(k)*17.); float a=fract(t*1.4+h); vec2 o=(vec2(h21(c+3.1),h21(c+7.7))-.5)*.5; vec2 d=f-o; float r=length(d); float w=sin((r-a*.45)*52.)*smoothstep(.09,0.,abs(r-a*.45))*(1.-a); n+=d/max(r,.01)*w; p=p*1.31+5.7; t+=.37; } return n; }
 // mirror image for wet tarmac: look the reflected ray up in the last frame
-vec3 mirrored(vec3 P,vec3 R){ vec3 base=skyRef(R)*mix(vec3(.30,.34,.30),vec3(1.),smoothstep(.10,.55,R.y)); vec3 col=base; vec4 q=uPV*vec4(P+R*55.,1.); vec2 u=q.xy/q.w*.5+.5; if(q.w>0.){ vec2 e=smoothstep(vec2(0.),vec2(.06),u)*smoothstep(vec2(1.),vec2(.94),u); vec4 s=texture2D(uScene,u); col=mix(base,s.rgb,e.x*e.y*step(.5,s.a)); }
- for(int i=0;i<3;i++){ float L=i==0?3.:i==1?8.:18.; q=uPV*vec4(P+R*L,1.); if(q.w<=0.) continue; u=q.xy/q.w*.5+.5; if(u.x<0.||u.x>1.||u.y<0.||u.y>1.) continue; vec4 s=texture2D(uScene,u); col=mix(col,s.rgb,1.-s.a); } return col; }
+vec3 mirrored(vec3 P,vec3 R){ vec3 base=skyRef(R)*mix(vec3(.30,.34,.30),vec3(1.),smoothstep(.10,.55,R.y)); vec3 col=base; vec4 q0=uPV*vec4(P,1.),q1=uPV*vec4(R,0.),q=q0+q1*55.; vec2 u=q.xy/q.w*.5+.5; if(q.w>0.){ vec2 e=smoothstep(vec2(0.),vec2(.06),u)*smoothstep(vec2(1.),vec2(.94),u); vec4 s=texture2D(uScene,u); col=mix(base,s.rgb,e.x*e.y*step(.5,s.a)); }
+ for(int i=0;i<3;i++){ float L=i==0?3.:i==1?8.:18.; q=q0+q1*L; if(q.w<=0.) continue; u=q.xy/q.w*.5+.5; if(u.x<0.||u.x>1.||u.y<0.||u.y>1.) continue; vec4 s=texture2D(uScene,u); col=mix(col,s.rgb,1.-s.a); } return col; }
 void main(){
   vec3 N=normalize(vN); vec3 V=uCam-vP; float dist=length(V); V/=dist;
 #ifdef DOUBLE
@@ -107,7 +108,7 @@ void main(){
    if(f>0.){ float l1=dot(pX,pX),l2=dot(pY,pY); gLod=clamp(.5*log2(512.*512.*pow(max(l1,l2),.42)*pow(min(l1,l2),.58)+1e-9),0.,5.); vec2 g=(P+(textureLod(uPatch,P*.0625,0.).ba-.5)*.26)/CELL,k=vec2(g.x-.57735027*g.y,1.15470054*g.y),b=floor(k),r=k-b; float z=1.-r.x-r.y,s=step(0.,-z),s2=2.*s-1.; vec3 w=vec3(-z*s2,s-r.y*s2,s-r.x*s2); vec2 v1=b+s,v2=b+vec2(s,1.-s),v3=b+vec2(1.-s,s),ia,ib; float wa,wb;
     if(w.x<=w.y&&w.x<=w.z){ ia=v2; ib=v3; wa=w.y-w.x; wb=w.z-w.x; } else if(w.y<=w.z){ ia=v1; ib=v3; wa=w.x-w.y; wb=w.z-w.y; } else { ia=v1; ib=v2; wa=w.x-w.z; wb=w.y-w.z; }
     if(wb>wa){ vec2 q=ia; ia=ib; ib=q; float e=wa; wa=wb; wb=e; }
-    float ra,rb; vec4 A=cell(ia,P,ra); if(wb>wa*.10){ vec4 C=cell(ib,P,rb); wa*=.4+A.a; wb*=.4+C.a; wa*=wa*wa; wb*=wb*wb; float m=wb/(wa+wb+1e-6); A=mix(A,C,m); ra=mix(ra,rb,m); }
+    float ra,rb; vec4 A=cell(ia,P,ra); if(wb>wa*.16){ vec4 C=cell(ib,P,rb); wa*=.4+A.a; wb*=.4+C.a; wa*=wa*wa; wb*=wb*wb; float m=wb/(wa+wb+1e-6); A=mix(A,C,m); ra=mix(ra,rb,m); }
     alb.rgb=mix(alb.rgb,A.rgb,f); turfO=mix(turfO,A.a,f); turfR=mix(turfR,ra+(.74-A.a)*.18,f); }
    // relief from the shade of the scan: what is deeper lies darker
    if(dist<16.){ float hx=dFdx(turfO),hy=dFdy(turfO); vec3 a=cross(pY,N),b=cross(N,pX); float d=dot(pX,a); turfN=-sign(d)*(hx*a+hy*b)/max(abs(d),1e-7)*.011*(1.-dist/16.); turfN*=min(1.,.9/(length(turfN)+1e-5)); }
@@ -124,7 +125,15 @@ void main(){
   float glass=0.;
 #ifdef FACADE
   // a building: relief, gloss and shade of the scanned parts; window panes are the parts smoother than anything else
-  { vec4 f=texture2D(uNR,vUv); glass=1.-smoothstep(.08,.16,f.b); sT=normalize(vec3(N.z,0.,-N.x)+1e-4); sB=cross(N,sT); vec2 n=(f.xy-.5)*2.; vec2 c=floor(vUv*vec2(8.,4.)); n+=(vec2(h21(c),h21(c+7.3))-.5)*.05*glass; N=normalize(N+(sT*n.x+sB*n.y)*uBump); rough=mix(f.b,.06,glass); ao*=f.a*mix(.62,1.,smoothstep(0.,2.2,vSD.x)); alb.rgb*=mix(.80+.28*ns(vec2(vP.x+vP.z,vP.y*.35)*.55),1.,glass)*mix(vec3(.80,.77,.72),vec3(1.),smoothstep(0.,1.4,vSD.x+ns(vP.xz*.9)*.7)); alb.rgb*=mix(1.,.45,glass); }
+  { vec4 f=texture2D(uNR,vUv); glass=1.-smoothstep(.08,.16,f.b); sT=normalize(vec3(N.z,0.,-N.x)+1e-4); sB=cross(N,sT); vec2 n=(f.xy-.5)*2.; vec2 c=floor(vUv*vec2(8.,4.)); n+=(vec2(h21(c),h21(c+7.3))-.5)*.05*glass; N=normalize(N+(sT*n.x+sB*n.y)*uBump); rough=mix(f.b,.06,glass); ao*=f.a*mix(.62,1.,smoothstep(0.,2.2,vSD.x)); alb.rgb*=mix(.80+.28*ns(vec2(vP.x+vP.z,vP.y*.35)*.55),1.,glass)*mix(vec3(.80,.77,.72),vec3(1.),smoothstep(0.,1.4,vSD.x+ns(vP.xz*.9)*.7)); alb.rgb*=mix(1.,.45,glass);
+#ifdef ROOFY
+   // old tiles: lichen and moss in patches, more of it low down where it stays wet
+   float mo=ns(vP.xz*.21+vP.y*.13)*.6+ns(vP.xz*1.7)*.4; alb.rgb=mix(alb.rgb,vec3(.085,.10,.040)*(.5+mo),smoothstep(.56,.80,mo)*.55); alb.rgb*=.80+.34*ns(vec2(vUv.x*9.,vUv.y*.7)); rough=mix(rough,.95,smoothstep(.5,.8,mo)*.5);
+#else
+   // rain leaves streaks down a wall, and splashes soil up its foot
+   float side=dot(vP.xz,vec2(sT.x,sT.z)),st=ns(vec2(side*1.9,vP.y*.11))*.65+ns(vec2(side*6.3,vP.y*.23+3.))*.35; alb.rgb*=mix(1.,.70+.42*st,1.-glass)*mix(mix(vec3(.62,.56,.47),vec3(1.),smoothstep(.0,.55,vSD.x+st*.5-.12)),vec3(1.),glass);
+#endif
+  }
 #endif
 #ifdef NR
   // relief (rg), gloss (b) and cavities (a) of the same scan, in one look-up
@@ -137,13 +146,18 @@ void main(){
 #endif
    N=normalize(N+(sT*n.x+sB*n.y)*uBump); }
 #endif
+#ifdef GRIME
+  // printed sheet metal that has stood outside for years: rain streaks, road dust settling on dark print, a little algae low down
+  { float sd=dot(vP.xz,vec2(sT.x,sT.z)),a=ns(vec2(sd*2.7,vP.y*.22)),b=ns(vec2(sd*9.,vP.y*.6+5.)),c=ns(vec2(sd*.9,vP.y*1.1)); float st=a*.6+b*.4; alb.rgb=mix(alb.rgb,vec3(.155,.14,.115),.05+.20*smoothstep(.35,.85,c*.5+st*.5)); alb.rgb*=mix(1.,.62,smoothstep(.56,.80,st)*.8); rough=clamp(rough+.22*(c-.3),.1,1.); }
+#endif
   float sun=vC.a,near_=0.,foot=1.;
 #ifdef TRACK
   { float s=vSD.x/uLen,d=clamp((vSD.y+24.)*4.,.5,191.)/256.; vec2 t2=texture2D(uShade,vec2(s,d)).rg; float t=t2.x; float e=smoothstep(24.,21.5,abs(vSD.y))*step(0.,s)*step(s,1.); float b=4.*t*(1.-t); if(b>.05&&dist<70.){ float n=ns(vP.xz*4.3+7.)*.6+ns(vP.zx*9.7)*.4; t=clamp(t+(n-.5)*b*1.1*(1.-dist/70.),0.,1.); } sun=mix(sun,t,e); near_=e; foot=mix(1.,t2.y,e); }
 #endif
 #ifdef ROAD
-  { vec2 ln=texture2D(uLine,vec2(vSD.x/uLen,.25)).rg; float o=abs(vSD.y-ln.x); float w=exp(-o*o/(1.5*1.5)); float two=exp(-(o-.78)*(o-.78)/.07); float br=ns(vec2(vSD.y*9.,vSD.x*.18)); float wear=(.30*w+.16*two*w*1.3)*(.55+.45*br)*(.6+.9*ln.y);
-    float patch_=ns(vec2(vSD.x*.045,vSD.y*.35)); float fine=ns(vP.xz*2.3); alb.rgb*=(1.-wear)*(.88+.2*patch_)*(.94+.12*fine); rough-=wear*.38; }
+  vec2 ln=texture2D(uLine,vec2(vSD.x/uLen,.25)).rg; float fineK=1.-smoothstep(45.,80.,dist);
+  { float o=abs(vSD.y-ln.x); float w=exp(-o*o/(1.5*1.5)); float two=exp(-(o-.78)*(o-.78)/.07); float br=fineK>0.&&w>.05?mix(.5,ns(vec2(vSD.y*9.,vSD.x*.18)),fineK):.5; float wear=(.30*w+.16*two*w*1.3)*(.55+.45*br)*(.6+.9*ln.y);
+    float patch_=ns(vec2(vSD.x*.045,vSD.y*.35)); float fine=fineK>0.&&uWet<.5?mix(.5,ns(vP.xz*2.3),fineK*(1.-2.*uWet)):.5; alb.rgb*=(1.-wear)*(.88+.2*patch_)*(.94+.12*fine); rough-=wear*.38; }
 #endif
 #ifdef GLINT
   rough*=.9+.25*ns(vP.xz*3.+vP.y*4.);
@@ -153,7 +167,7 @@ void main(){
   float roof=1.;
 #ifdef CARSH
   { float gap=99.,box=1.; vec2 sh=normalize(uSun.xz); float tn=uSun.y/length(uSun.xz);
-    for(int i=0;i<6;i++){ vec4 k=uCars[i]; vec3 r=vP-vec3(k.x,uCarY[i],k.y); if(dot(r.xz,r.xz)<34.&&abs(r.y)<1.6){
+    for(int i=0;i<6;i++){ if(float(i)>=uCarN) break; vec4 k=uCars[i]; vec3 r=vP-vec3(k.x,uCarY[i],k.y); if(dot(r.xz,r.xz)<34.&&abs(r.y)<1.6){
       vec2 l=vec2(r.x*k.w-r.z*k.z,r.x*k.z+r.z*k.w); vec2 u=l/vec2(6.,10.)+.5;
       if(all(greaterThan(u,vec2(0.)))&&all(lessThan(u,vec2(1.)))){ float o=textureLod(uCarAO,u,0.).r; roof*=mix(o*o,1.,smoothstep(.12,.9,abs(r.y))); }
       if(uShK.x>0.){ vec2 q=vec2(sh.x*k.w-sh.y*k.z,sh.x*k.z+sh.y*k.w); q+=vec2(q.x<0.?-1e-4:1e-4,q.y<0.?-1e-4:1e-4); vec2 a=(-vec2(1.12,2.5)-l)/q,b=(vec2(1.12,2.5)-l)/q; vec2 lo=min(a,b),hi=max(a,b); float t0=max(max(lo.x,lo.y),0.),t1=min(hi.x,hi.y); if(t1>t0&&r.y+t0*tn<1.35){ gap=min(gap,t0); box=min(box,1.-smoothstep(0.,.35,min(t1,(1.-r.y)/tn)-t0)); } } } }
@@ -175,12 +189,12 @@ void main(){
 #ifdef TRACK
    p=texture2D(uShade,vec2(vSD.x/uLen,(192.+clamp((vSD.y+8.)*4.,.5,63.5))/256.)).r*step(abs(vSD.y),8.);
 #endif
-   float n=ns(vP.xz*.31)*.6+ns(vP.xz*1.3)*.4; float line=0.;
+   float n=ns(vP.xz*.31)*.6+(dist<90.?ns(vP.xz*1.3):.5)*.4; float line=0.;
 #ifdef ROAD
-   { vec2 ln=texture2D(uLine,vec2(vSD.x/uLen,.25)).rg; float o=vSD.y-ln.x; line=exp(-o*o/2.4); }
+   { float o=vSD.y-ln.x; line=uPud.z>.001?exp(-o*o/2.4):0.; }
 #endif
    film=clamp(uWet*1.25-line*uPud.z-.25*n*(1.-uWet),0.,1.); pud=smoothstep(uPud.x,uPud.x+.22,p+n*.42)*film*max(0.,vN.y);
-   alb.rgb*=mix(1.,.46,film*(1.-uMetal)); rough=mix(rough,mix(.30,.03,pud),film); vec3 up=normalize(vN); N=normalize(mix(N,up,film*.55+pud*.45)); if(uRain>.02&&dist<26.){ vec2 r=rings(vP.xz*5.5,uTime)*uRain*(1.-dist/26.); N=normalize(N+vec3(r.x,0.,r.y)*(RINGS+.30*pud)); } nv=max(dot(N,V),.03); nl=max(dot(N,uSun),0.); H=normalize(V+uSun); nh=max(dot(N,H),0.); }
+   alb.rgb*=mix(1.,.46,film*(1.-uMetal)); rough=mix(rough,mix(.30,.03,pud),film); vec3 up=normalize(vN); N=normalize(mix(N,up,film*.55+pud*.45)); if(uRain>.02&&dist<26.&&RINGS+pud>.03){ vec2 r=rings(vP.xz*5.5,uTime)*uRain*(1.-dist/26.); N=normalize(N+vec3(r.x,0.,r.y)*(RINGS+.30*pud)); } nv=max(dot(N,V),.03); nl=max(dot(N,uSun),0.); H=normalize(V+uSun); nh=max(dot(N,H),0.); }
 #endif
   float mic=clamp(nl*1.15+2.*ao*ao-.92,0.,1.); ao*=foot; sun*=mix(1.,foot,.6); float dull=dullOf(sun*nl*3.),hid=hidden(ao*roof,dull);
   float a=rough*rough,a2=a*a,dn=nh*nh*(a2-1.)+1.; float k=(rough+1.)*(rough+1.)*.125; float D=a2/(3.14159*dn*dn); float G=1./(4.*(nl*(1.-k)+k)*(nv*(1.-k)+k));
@@ -196,7 +210,7 @@ void main(){
 #endif
 
 #ifdef WETTABLE
-   if(film>.01&&dist<160.){ vec3 W=reflect(-V,normalize(mix(vec3(0.,1.,0.),N,.35+.65*pud))); W.y=max(W.y,.01); vec3 m=mirrored(vP,normalize(W)); float fr=.02+.98*nv5; col+=m*fr*film*mix(.55,1.,pud)*hid*(.65+.35*hid); Fe*=1.-film; }
+   if(film>.01&&dist<160.){ vec3 W=reflect(-V,normalize(mix(vec3(0.,1.,0.),N,.35+.65*pud))); W.y=max(W.y,.01); float fr=.02+.98*nv5; W=normalize(W); vec3 m=fr<.03&&pud<.04?skyRef(W)*mix(vec3(.30,.34,.30),vec3(1.),smoothstep(.10,.55,W.y)):mirrored(vP,W); col+=m*fr*film*mix(.55,1.,pud)*hid*(.65+.35*hid); Fe*=1.-film; }
 #endif
 #ifdef LAWN
    Fe*=mix(.14,.55,soil)*mix(1.,1.25,uWet*soil);
@@ -223,9 +237,9 @@ const MATS = {
   ground_grass: { lawn: 1, rough: .95, track: 1, car: 1 }, ground_bank: { lawn: 1, rough: .95, track: 1 }, ground_forest: { det: 'forest', tile: 2.6, nr: 'p_forest', nt: 2.6, bump: 2, rv: .8, mean: [.0743, .0635, .0301], tint: [.62, .66, .55], rough: .97, track: 1 },
   gravel_trap: { map: 'gravel', nr: 'p_gravel', scan: 1, twice: 1, nt: 2.2, bump: 2, rv: .8, rough: .95, track: 1, car: 1 }, armco_steel: { car: 1, map: 'armco_zn2', nr: 'p_metal', up: 1.1, nt: 1.6, bump: 2.4, rv: 2.6, rough: .42, metal: .55, dbl: 1, glint: 1, tint: [1.25, 1.27, 1.3] }, armco_painted: { car: 1, map: 'armco_rww2', nr: 'p_metal', up: 1.1, nt: 1.6, bump: 2.4, rv: 2.2, rough: .5, dbl: 1 }, armco_graffiti: { car: 1, map: 'armco_gz3', nr: 'p_metal', up: 1.1, nt: 1.6, bump: 2.4, rv: 2.2, rough: .5, dbl: 1 },
   fence_cloth: { map: 'cloth', dbl: 1 }, wall_planks: { map: 'planks', dbl: 1 }, wall_parapet: { car: 1, map: 'parapet', dbl: 1, nr: 'p_concrete', up: .7, nt: 2, bump: 2, rv: .8 }, post_steel: { car: 1, nr: 'p_metal', up: .7, nt: .8, bump: 2.4, rv: 2.6, rough: .5, metal: .4, tint: [.38, .4, .41] }, post_concrete: { map: 'c_concrete', scan: 1, nr: 'p_concrete', up: .7, nt: 1.5, bump: 2, rv: .8, rough: .9, tint: [1.96, 2.09, 2.37] }, truss_steel: { nr: 'p_metal', up: .7, nt: .8, bump: 2.4, rv: 2.6, rough: .5, metal: .15, tint: [.6, .61, .6] },
-  catch_fence_mesh: { map: 'fence2', dbl: 1, blend: 1, rough: .6 }, pit_blocks: { map: 'pitblocks2', nr: 'p_paint', up: .7, nt: 1.8, bump: 2, rv: 1.2, rough: .7 }, wall_white: { car: 1, map: 'noisewhite', dbl: 1, nr: 'p_concrete', up: .7, nt: 2.4, bump: 1.4, rv: .8 }, wall_boards: { map: 'wallboards2', dbl: 1 }, board_strip: { map: 'boards2', rough: .6 }, seal_decal: { rough: .5, tint: [.03, .03, .031], off: -3, track: 1, car: 1 }, skid_decal: { map: 'skid', blend: 1, off: -4, track: 1, car: 1, rough: .7 },
-  tyre_wall: { map: 'tyrewall2' }, wall_concrete: { car: 1, map: 'c_concrete', tint: [2.05, 2.15, 2.4], dbl: 1, scan: 1, nr: 'p_concrete', up: .7, nt: 2.4, bump: 2, rv: .8 }, wall_noise: { map: 'noise2', dbl: 1, nr: 'p_concrete', up: .7, nt: 2.4, bump: 1.6, rv: .8 }, wall_graffiti: { car: 1, map: 'graffiti3', dbl: 1, nr: 'p_concrete', up: .7, nt: 2.4, bump: 1.6, rv: .8 }, board_print: { map: 'boards', rough: .5 }, sign_print: { map: 'signs', rough: .55 }, graffiti_decal: { map: 'scrawl', blend: 1, off: -4, track: 1, car: 1, rough: .75 },
-  house_wall: { nr: 'p_concrete', up: .7, nt: 3, bump: 1.6, rv: .8, rough: .92 }, house_roof: { rough: .85 }, dark_plastic: { rough: .45, tint: [.02, .021, .024] }, post_numbers: { map: 'posts', rough: .6 }
+  catch_fence_mesh: { map: 'fence2', dbl: 1, blend: 1, rough: .6 }, pit_blocks: { map: 'pitblocks2', nr: 'p_paint', up: .7, nt: 1.8, bump: 2, rv: 1.2, rough: .7 }, wall_white: { car: 1, map: 'noisewhite', dbl: 1, nr: 'p_concrete', up: .7, nt: 2.4, bump: 1.4, rv: .8 }, wall_boards: { map: 'wallboards2', dbl: 1, nr: 'p_concrete', up: .7, nt: 1.8, bump: .9, rv: .7, grime: 1 }, board_strip: { map: 'boards2', rough: .6, nr: 'p_concrete', up: .7, nt: 1.8, bump: .9, rv: .7, grime: 1 }, seal_decal: { rough: .5, tint: [.03, .03, .031], off: -3, track: 1, car: 1 }, skid_decal: { map: 'skid', blend: 1, off: -4, track: 1, car: 1, rough: .7 },
+  tyre_wall: { map: 'tyrewall2' }, wall_concrete: { car: 1, map: 'c_concrete', tint: [2.05, 2.15, 2.4], dbl: 1, scan: 1, nr: 'p_concrete', up: .7, nt: 2.4, bump: 2, rv: .8 }, wall_noise: { map: 'noise2', dbl: 1, nr: 'p_concrete', up: .7, nt: 2.4, bump: 1.6, rv: .8 }, wall_graffiti: { car: 1, map: 'graffiti3', dbl: 1, nr: 'p_concrete', up: .7, nt: 2.4, bump: 1.6, rv: .8 }, board_print: { map: 'boards', rough: .5, nr: 'p_metal', up: .7, nt: 1.3, bump: .8, rv: 1.6, grime: 1 }, sign_print: { map: 'signs', rough: .45, nr: 'p_metal', up: .7, nt: .9, bump: .7, rv: 1.6, grime: 1 }, sign_steel: { nr: 'p_metal', up: .7, nt: .6, bump: 1.8, rv: 2.2, rough: .42, metal: .55, tint: [.50, .51, .52] }, graffiti_decal: { map: 'scrawl', blend: 1, off: -4, track: 1, car: 1, rough: .75 },
+  house_wall: { nr: 'p_concrete', up: .7, nt: 3, bump: 1.6, rv: .8, rough: .92 }, house_roof: { rough: .85 }, dark_plastic: { rough: .45, tint: [.02, .021, .024] }, post_numbers: { map: 'posts', rough: .5, nr: 'p_metal', up: .7, nt: .7, bump: .7, rv: 1.6, grime: 1 }
 };
 for (const q of ['00', '01', '10', '11', 'far']) { MATS['terrain_photo_' + q] = { map: 'terrain_photo_' + q, det: 'forest', photo: 1, tile: 5, mean: [.0743, .0635, .0301], rough: .97, tint: [.62, .80, .46] }; MATS['terrain_woods_' + q] = { map: 'terrain_photo_' + q, det: 'canopy', photo: 1, tile: 48, mean: [.0324, .0554, .0137], rough: .97, tint: [.42, .54, .36] }; }
 
@@ -235,12 +249,12 @@ let sheet; function noise() { if (sheet) return sheet; const n = 64, k = 4, N = 
 
 // buildings: every wall is mapped to whole windows and whole floors. The tint is divided by the colour of the scanned plaster or cladding.
 const wallsOf = (map, k, o) => ({ map, nr: map + '_n', facade: 1, bump: 1, rough: .8, tint: k, ...o });
-Object.assign(MATS, { b_house: wallsOf('b_house', [1.02, 1.05, 1.09]), b_comm: wallsOf('b_comm', [1.55, 1.58, 1.55]), b_metal: wallsOf('b_metal', [1.7, 1.7, 1.7]), b_plaster: wallsOf('b_plaster', [1.45, 1.45, 1.45]), b_roof: wallsOf('b_roof', [2, 2, 2]), b_flat: { map: 'c_concrete', scan: 1, nr: 'p_concrete', nt: 3, bump: 2, rv: .8, rough: .9, tint: [2.6, 2.8, 3.2] } });
+Object.assign(MATS, { b_house: wallsOf('b_house', [1.02, 1.05, 1.09]), b_comm: wallsOf('b_comm', [1.55, 1.58, 1.55]), b_metal: wallsOf('b_metal', [1.7, 1.7, 1.7]), b_hall: wallsOf('b_hall', [1.75, 1.72, 1.66]), b_plaster: wallsOf('b_plaster', [1.45, 1.45, 1.45]), b_roof: wallsOf('b_roof', [2, 2, 2]), b_flat: { map: 'c_concrete', scan: 1, nr: 'p_concrete', nt: 3, bump: 2, rv: .8, rough: .9, tint: [2.6, 2.8, 3.2] } });
 
 export class World {
   constructor(track, quality) {
     this.T = track; this.Q = quality; this.scene = new THREE.Scene(); this.scene.matrixAutoUpdate = this.scene.matrixWorldAutoUpdate = false; // almost nothing out here moves; what does is updated by hand
-     this.tex = {}; this.mats = {}; this.idle = {}; this.tiles = new Map(); this.far = []; this.queue = []; this.blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); this.blank.needsUpdate = true; this.shadeData = new Map(); this.busy = new Set(); this.look = 0; this.lookS = 1e9; 
+     this.tex = {}; this.mats = {}; this.idle = {}; this.tiles = new Map(); this.far = []; this.queue = []; this.blank = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); this.blank.needsUpdate = true; this.shadeData = new Map(); this.busy = new Set(); this.look = 0; this.lookS = 1e9; this.sight = 4000; 
   }
   async init() {
     const names = new Set(), nr = new Set(); for (const m of Object.values(MATS)) { if (m.map) names.add(m.map); if (m.det) names.add(m.det); if (m.nr) nr.add(m.nr); }
@@ -250,7 +264,7 @@ export class World {
     this._sky(); this._terrain(terr); this._far(far); this._town(town);
   }
   material(name, tile) {
-    const m = { ...DEF, ...(MATS[name] || {}) }, D = {}, map = m.map && this.tex[m.map]; if (map) D.MAP = 1; if (m.det) D[m.photo ? 'PHOTO' : 'GROUND'] = 1; if (m.nr && this.Q.detail) { D.NR = 1; if (m.twice) D.TWICE = 1; if (m.paint) D.PAINT = 1; } if (m.scan) D.SCAN = 1; if (m.facade) { D.FACADE = 1; delete D.NR; } if (/^(ground_|terrain_|b_)/.test(name)) D.SUNMAP = 1; if (m.up) D.UPRIGHT = m.up.toFixed(2); if (m.track && tile) D.TRACK = 1; if (m.road && tile) D.ROAD = 1; if (m.dbl) D.DOUBLE = 1; if (m.car) D.CARSH = 1; if (m.glint) D.GLINT = 1; if (m.wet) D.WETTABLE = 1; if (m.lawn) D.LAWN = 1; if (m.blend) D.BLEND = 1;
+    const m = { ...DEF, ...(MATS[name] || {}) }, D = {}, map = m.map && this.tex[m.map]; if (map) D.MAP = 1; if (m.det) D[m.photo ? 'PHOTO' : 'GROUND'] = 1; if (m.nr && this.Q.detail) { D.NR = 1; if (m.twice) D.TWICE = 1; if (m.paint) D.PAINT = 1; } if (m.scan) D.SCAN = 1; if (m.grime) D.GRIME = 1; if (m.facade) { D.FACADE = 1; delete D.NR; if (name === 'b_roof') D.ROOFY = 1; } if (/^(ground_|terrain_|b_)/.test(name)) D.SUNMAP = 1; if (m.up) D.UPRIGHT = m.up.toFixed(2); if (m.track && tile) D.TRACK = 1; if (m.road && tile) D.ROAD = 1; if (m.dbl) D.DOUBLE = 1; if (m.car) D.CARSH = 1; if (m.glint) D.GLINT = 1; if (m.wet) D.WETTABLE = 1; if (m.lawn) D.LAWN = 1; if (m.blend) D.BLEND = 1;
     const M = new THREE.ShaderMaterial({ defines: D, vertexShader: VERT, fragmentShader: FRAG, side: m.dbl ? THREE.DoubleSide : THREE.FrontSide, transparent: !!m.blend, depthWrite: !m.blend, ...(m.blend ? KEEP : {}), uniforms: { ...U, uMap: { value: map || this.blank }, uDet: { value: m.det ? this.tex[m.det] : this.blank }, uNR: { value: m.nr ? this.tex[m.nr] : this.blank }, uTint: { value: new THREE.Vector3(...m.tint) }, uMean: { value: new THREE.Vector3(...(m.mean || [1, 1, 1])) }, uTile: { value: m.tile || 1 }, uRough: { value: m.rough }, uMetal: { value: m.metal || 0 }, uBump: { value: m.bump || 0 }, uNTile: { value: m.nt || 1 }, uRV: { value: m.rv || 0 }, uNoise: { value: noise() }, uPatch: { value: patches() }, uLen: { value: tile ? tile.len : 1 }, uAlpha: { value: 1 }, uShade: { value: tile ? tile.shade : this.blank }, uLine: { value: tile ? tile.line : this.blank } } });
     if (m.off) { M.polygonOffset = true; M.polygonOffsetFactor = m.off * .5; M.polygonOffsetUnits = m.off * 2; } return M;
   }
@@ -278,11 +292,11 @@ export class World {
   _sky() {
     const g = new THREE.SphereGeometry(1, 48, 24, 0, Math.PI * 2, 0, Math.PI * .56);
     this.sky = new THREE.Mesh(g, new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, uniforms: { ...U, uTex: { value: this.skyTex }, uTex2: { value: this.sky2 } }, vertexShader: `varying vec3 vD; void main(){ vD=position; vec4 p=projectionMatrix*vec4(mat3(viewMatrix)*position,1.); gl_Position=p.xyww; }`,
-      defines: { SUNMAP: 1 }, fragmentShader: `precision highp float; precision highp sampler2DShadow; ${LIGHT} varying vec3 vD; uniform sampler2D uTex,uTex2; uniform vec4 uSky2; uniform float uFlash; void main(){ vec3 d=normalize(vD); float az=atan(d.x,-d.z); float sa=atan(uSun.x,-uSun.z); float u=fract((az-sa)/6.2831853+.4993); float e=asin(clamp(d.y,-1.,1.))/1.5707963; vec2 q=vec2(u,1.-max(e,.004)); vec2 dx=dFdx(q),dy=dFdy(q); if(abs(dx.x)>.5)dx.x=0.; if(abs(dy.x)>.5)dy.x=0.; vec3 c=textureGrad(uTex,q,dx,dy).rgb; float l=dot(c,vec3(.3,.6,.1)); c=mix(vec3(l),c,1.12)*(.92+1.1*smoothstep(.55,1.,l)); float s=max(dot(d,uSun),0.); c+=uGlow*(.05*pow(s,8.)+.9*pow(s,700.))+vec3(28.,25.,20.)*smoothstep(.99992,.99998,s)*(1.-uSky2.x); c*=1.-.35*uSky2.x; if(uSky2.x>.003){ vec2 q2=vec2(fract(q.x+uSky2.z),q.y); vec2 ex=dFdx(q2),ey=dFdy(q2); if(abs(ex.x)>.5)ex.x=0.; if(abs(ey.x)>.5)ey.x=0.; vec3 o=textureGrad(uTex2,q2,ex,ey).rgb; o=mix(vec3(dot(o,vec3(.3,.6,.1))),o,.8)*vec3(1.65,1.72,1.8)*uSky2.y; c=mix(c,o,smoothstep(0.,1.,uSky2.x*1.5-.5*dot(c,vec3(.3))/(1.+uSky2.x))); } c+=uFlash*vec3(.75,.85,1.1)*(.35+.65*vn(d.xz*3.+uTime)); vec3 h=uHaze+uGlow*(.22*pow(s,4.)+.35*pow(s,32.)); c=mix(h,c,smoothstep(-.005,.13,d.y)); c=mix(uHaze,c,exp(-max(0.,uFog.x-.0003)*230./max(d.y+.02,.02)));
+      defines: { SUNMAP: 1 }, fragmentShader: `precision highp float; precision highp sampler2DShadow; ${LIGHT} varying vec3 vD; uniform sampler2D uTex,uTex2; uniform vec4 uSky2; uniform float uFlash; void main(){ vec3 d=normalize(vD); float az=atan(d.x,-d.z); float sa=atan(uSun.x,-uSun.z); float u=fract((az-sa)/6.2831853+.4993); float e=asin(clamp(d.y,-1.,1.))/1.5707963; vec2 q=vec2(u,1.-max(e,.004)); vec2 dx=dFdx(q),dy=dFdy(q); if(abs(dx.x)>.5)dx.x=0.; if(abs(dy.x)>.5)dy.x=0.; vec3 c=vec3(.5); float l,s=max(dot(d,uSun),0.),s2=s*s,s4=s2*s2,s8=s4*s4,s16=s8*s8,s32=s16*s16; if(uSky2.x<.999){ c=textureGrad(uTex,q,dx,dy).rgb; l=dot(c,vec3(.3,.6,.1)); c=mix(vec3(l),c,1.12)*(.92+1.1*smoothstep(.55,1.,l)); } if(uGlow.r>.001){ c+=uGlow*.05*s8; if(s>.98) c+=uGlow*.9*pow(s,700.)+vec3(28.,25.,20.)*smoothstep(.99992,.99998,s)*(1.-uSky2.x); } c*=1.-.35*uSky2.x; if(uSky2.x>.003){ vec2 q2=vec2(fract(q.x+uSky2.z),q.y); vec2 ex=dFdx(q2),ey=dFdy(q2); if(abs(ex.x)>.5)ex.x=0.; if(abs(ey.x)>.5)ey.x=0.; vec3 o=textureGrad(uTex2,q2,ex,ey).rgb; o=mix(vec3(dot(o,vec3(.3,.6,.1))),o,.8)*vec3(1.65,1.72,1.8)*uSky2.y; c=mix(c,o,smoothstep(0.,1.,uSky2.x*1.5-.5*dot(c,vec3(.3))/(1.+uSky2.x))); } if(uFlash>.001) c+=uFlash*vec3(.75,.85,1.1)*(.35+.65*vn(d.xz*3.+uTime)); vec3 h=uHaze+uGlow*(.22*s4+.35*s32); c=mix(h,c,smoothstep(-.005,.13,d.y)); c=mix(uHaze,c,exp(-max(0.,uFog.x-.0003)*230./max(d.y+.02,.02)));
  // the haze between us and the sky is only bright where the sun reaches it: shafts beside buildings, trees and hills
 
 #ifdef SUNMAP
- if(d.y<.42&&uGlow.r>.02){ float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),l=0.,L=min(1500.,230./max(d.y+.05,.05)); for(int i=0;i<6;i++) l+=sunTap(uCam+d*(15.+L*(float(i)+j)/6.)); l=1.-l/6.; c-=min(c*.55,(uHaze*.30+uGlow*(.05+.30*pow(s,4.)+.35*pow(s,24.)))*l*(1.-exp(-L*(uFog.x*3.2+.0004)))); }
+ if(d.y<.42&&uGlow.r>.02){ float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),l=0.,L=min(1500.,230./max(d.y+.05,.05)); for(int i=0;i<6;i++) l+=sunTap(uCam+d*(15.+L*(float(i)+j)/6.)); l=1.-l/6.; c-=min(c*.55,(uHaze*.30+uGlow*(.05+.30*s4+.35*s16*s8))*l*(1.-exp(-L*(uFog.x*3.2+.0004)))); }
 #endif
  gl_FragColor=vec4(c,1.); }` }));
     this.sky.frustumCulled = false; this.sky.renderOrder = 50; this.sky.layers.enable(1); this.scene.add(this.sky);
@@ -307,11 +321,12 @@ export class World {
   // hand one mesh to the GPU now by drawing it into a single pixel; otherwise a whole tile would arrive in the frame it first shows
   _upload(me) { const r = this.r; if (!r) return; const U1 = this.u1 || (this.u1 = { s: new THREE.Scene(), t: new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.Q.msaa, depthBuffer: true, resolveDepthBuffer: false }), c: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) }); U1.s.matrixWorldAutoUpdate = false; me.frustumCulled = false; U1.s.children[0] = me; const was = r.getRenderTarget(); r.setRenderTarget(U1.t); r.render(U1.s, U1.c); r.setRenderTarget(was); U1.s.children.length = 0; me.frustumCulled = true; }
   // turn waiting groups into meshes, a few milliseconds a frame
-  pump(ms = 1.2) { const t0 = performance.now(), most = ms > 100 ? 1e12 : 220e3; let sent = 0; while (this.queue.length && sent < most && performance.now() - t0 < ms) { const [tile, C, q] = this.queue.shift(); if (tile.dead) continue; const m = MATS[q.m] || {}; const mat = m.track || m.car ? tile.mats[q.m] || (tile.mats[q.m] = this.borrow(q.m, tile)) : this.shared(q.m); sent += q.v.byteLength + q.idx.byteLength; const me = this._cells(this._mesh(scenery(q), mat, C.c, m.blend ? 60 : m.off ? 3 : m.track ? 2 : 1), q.k); this._upload(me); me.frustumCulled = false; if (/^(road_|ground_|kerb_paint|armco_steel|runoff)/.test(q.m)) me.layers.enable(1); tile.G.add(me); if (--tile.left === 0) { tile.ready = true; tile.G.visible = true; this.onTile?.(tile); } } }
+  pump(ms = 1.2) { const t0 = performance.now(), most = ms > 100 ? 1e12 : 220e3; let sent = 0; while (this.queue.length && sent < most && performance.now() - t0 < ms) { const [tile, C, q] = this.queue.shift(); if (tile.dead) continue; const m = MATS[q.m] || {}; const mat = m.track || m.car ? tile.mats[q.m] || (tile.mats[q.m] = this.borrow(q.m, tile)) : this.shared(q.m); sent += q.v.byteLength + q.idx.byteLength; const me = this._cells(this._mesh(scenery(q), mat, C.c, m.blend ? 60 : m.off ? 3 : m.track ? 2 : 1), q.k); this._upload(me); me.frustumCulled = false; if (/^(road_|ground_|kerb_paint|armco_steel|runoff)/.test(q.m)) me.layers.enable(1); tile.G.add(me); if (/^(sign_print|board_print|post_numbers)$/.test(q.m)) { const fr = frames(q); if (fr) { const e = this._cells(this._mesh(scenery(fr), this.shared('sign_steel'), C.c, 1), fr.k); this._upload(e); e.frustumCulled = false; tile.G.add(e); } } if (--tile.left === 0) { tile.ready = true; tile.G.visible = true; this.onTile?.(tile); } } }
   update(s, cam, dt, busy, mirror) {
     if (!busy) this.pump(); if (--this.look < 0 || Math.abs(this.T.gap(s, this.lookS)) > 12) { this.look = 10; this.lookS = s; const want = this.wantTiles(s); for (const t of want) if (!this.tiles.has(t)) this._loadTile(t).catch(() => {});
       for (const [t, o] of this.tiles) if (!want.includes(t)) { const [a, b] = this.span(t); if (this.T.gap(s, a) > 900 || this.T.gap(s, b) < -420) { o.dead = true; this.scene.remove(o.G); for (const m of o.G.children) m.geometry.dispose(); for (const [n, m] of Object.entries(o.mats)) (this.idle[n] ||= []).push(m); o.shade.dispose(); o.line.dispose(); this.tiles.delete(t); } } }
-    const p = cam.position, F = this.far; for (const h of this.houses) h.visible = h.c.distanceToSquared(p) < 3600 * 3600; for (let i = 0; i < F.length; i++) { const n = this.tiles.get(i); F[i].visible = !(n && n.ready) && F[i].c.distanceToSquared(p) < 2600 * 2600; }
+    // how far you can see: where the haze lets less than 2% through, nothing needs to be drawn. Landscape shapes stay, they end in the same haze as the sky
+    const p = cam.position, F = this.far, far = this.sight = Math.min(4000, 4 / U.uFog.value.x), a2 = Math.min(3600, far + 700) ** 2, b2 = Math.min(2600, far + 700) ** 2; for (const h of this.houses) h.visible = h.c.distanceToSquared(p) < a2; for (let i = 0; i < F.length; i++) { const n = this.tiles.get(i); F[i].visible = !(n && n.ready) && F[i].c.distanceToSquared(p) < b2; }
     U.uCam.value.copy(p); U.uTime.value += dt; this.flora.update(cam, busy, mirror);
   }
   // standing water under a tyre, 0-1, from the hollows of the scanned surface

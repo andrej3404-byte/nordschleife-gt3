@@ -39,7 +39,7 @@ export class Weather {
   apply(dt) {
     const [cl, r, fog, wind, dark] = this.v, o = clamp((cl - .35) / .6, 0, 1), dim = 1 - .70 * dark, fl = this.flash; this.over = o; this.sunK = (1 - o) ** 1.6;
     U.uSunCol.value.copy(SUNC).multiplyScalar(this.sunK); U.uSky.value.lerpColors(SKY[0], SKY[1], o).multiplyScalar(mix(1, .92, o) * dim + fl * .9); U.uGnd.value.setRGB(.17, .165, .115).multiplyScalar(mix(1, .8, o) * dim); U.uHaze.value.lerpColors(HAZE[0], HAZE[1], Math.max(o, fog)).multiplyScalar(dim * (1 - .12 * r) + fl * .7); U.uZen.value.lerpColors(ZEN[0], ZEN[1], o).multiplyScalar(dim + fl); U.uGlow.value.copy(GLOW).multiplyScalar(this.sunK);
-    U.uFog.value.set((.000155 + fog * fog * .0052 + r * .00075 + o * .00012) * (this.haze ?? 1), mix(.0035, .0008, fog)); this.drift += dt * wind * .00016; U.uCloud.value.set(clamp(cl * 1.7 - .05, 0, .82) * (1 - o), this.drift * 21, this.drift * 9, 0); U.uSky2.value.set(clamp((cl - .28) / .62, 0, 1), dim, this.drift, 0); U.uFlash.value = fl * .8; U.uWind.value = wind; U.uTime2.value += dt * (.7 + wind * .45);
+    U.uFog.value.set((.000155 + fog * fog * .0052 + r * .00115 + o * .00012) * (this.haze ?? 1), mix(.0035, .0008, fog)); this.drift += dt * wind * .00016; U.uCloud.value.set(clamp(cl * 1.7 - .05, 0, .82) * (1 - o), this.drift * 21, this.drift * 9, 0); U.uSky2.value.set(clamp((cl - .28) / .62, 0, 1), dim, this.drift, 0); U.uFlash.value = fl * .8; U.uWind.value = wind; U.uTime2.value += dt * (.7 + wind * .45);
     U.uWet.value = this.wet; U.uDull.value = 1 - this.sunK; U.uRain.value = r; U.uPud.value.set(mix(1.05, .30, this.wet), 0, this.dry * .85);
   }
   // cam velocity makes the streaks lean into the windscreen
