@@ -200,11 +200,11 @@ void main(){
   // our headlights, once the weather turns dark
   if(uHeadP.w>0.){ vec3 l=uHeadP.xyz-vP; float d2=dot(l,l); if(d2<4900.){ l*=inversesqrt(d2); float c=dot(-l,uHeadD); float b=smoothstep(.86,.992,c)*smoothstep(4900.,900.,d2)*uHeadP.w/(1.+d2*.006); vec3 hh=normalize(l+V); col+=vec3(1.,.95,.84)*b*(dif*(max(dot(N,l),0.)+.12)*3.+f0*pow(max(dot(N,hh),0.),24.)*1.6); } }
 #endif
-  gl_FragColor=vec4(fog(col,vP),
+  gl_FragColor=vec4(max(fog(col,vP),0.), /* light can come out below zero at the very edge of a triangle; any blur would spread that into a stain */
 #ifdef BLEND
   alb.a*uAlpha
 #else
-  lensOf(dist)
+  NEARNESS
 #endif
   );
 }`;
@@ -278,7 +278,7 @@ export class World {
 #ifdef SUNMAP
  if(d.y<.42&&uGlow.r>.02){ float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),l=0.,L=min(1500.,230./max(d.y+.05,.05)); for(int i=0;i<6;i++) l+=sunTap(uCam+d*(15.+L*(float(i)+j)/6.)); l=1.-l/6.; c-=min(c*.55,(uHaze*.30+uGlow*(.05+.30*pow(s,4.)+.35*pow(s,24.)))*l*(1.-exp(-L*(uFog.x*3.2+.0004)))); }
 #endif
- gl_FragColor=vec4(c,1.+uLens.z); }` }));
+ gl_FragColor=vec4(c,1.); }` }));
     this.sky.frustumCulled = false; this.sky.renderOrder = 50; this.sky.layers.enable(1); this.scene.add(this.sky);
   }
 

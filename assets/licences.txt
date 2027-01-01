@@ -106,3 +106,11 @@ Racing helmet by flavio
 https://opengameart.org/content/low-poly-racing-helmet
 Used under OGA-BY 3.0: https://static.opengameart.org/OGA-BY-3.0.txt
 Changed here: smoothed, resized and given new colours.
+
+----------------------------------------
+AAC encoder (sound of exported videos), lib/aac.js
+
+libavcodec and libavutil from FFmpeg, GNU Lesser General Public License 2.1 or later, full text in assets/lgpl-2.1.txt.
+Compiled to WebAssembly for @mediabunny/aac-encoder 1.66.8, Copyright (c) 2026-present, Vanilagy and contributors,
+Mozilla Public License 2.0: https://mozilla.org/MPL/2.0/. Source code and build instructions: https://github.com/Vanilagy/mediabunny
+It is a file of its own and can be replaced by another build.

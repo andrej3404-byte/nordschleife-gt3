@@ -43,7 +43,7 @@ export class Garage {
   patch(m, cu, glass) {
     const kind = glass ? '' : m.userData.grid ? 'GRID' : m.userData.cab ? 'CAB' : 'OUT'; if (kind) m.defines = { ...(m.defines || {}), [kind]: 1, ...(kind === 'GRID' ? { CAB: 1 } : {}) };
     if (glass) Object.assign(m, KEEP); (this.all ||= new Set()).add(m); m.addEventListener('dispose', () => this.all.delete(m)); m.envMap = this.env; m.onBeforeCompile = sh => {
-      Object.assign(sh.uniforms, cu, { uG0: { value: this.air[0] }, uG1: { value: this.air[1] }, uG2: { value: this.air[2] }, uCarSh: U.uCarSh, uCarShM: U.uCarShM, uShK: U.uShK, uLens: U.uLens, uSunV: { value: SUN }, uCam2: U.uCam, uFog2: U.uFog, uHaze2: U.uHaze, uWet: U.uWet, uDull: U.uDull, uPao: { value: this.t.paint_shade }, uDrops: { value: this.t.water } });
+      Object.assign(sh.uniforms, cu, { uG0: { value: this.air[0] }, uG1: { value: this.air[1] }, uG2: { value: this.air[2] }, uCarSh: U.uCarSh, uCarShM: U.uCarShM, uShK: U.uShK, uSunV: { value: SUN }, uCam2: U.uCam, uFog2: U.uFog, uHaze2: U.uHaze, uWet: U.uWet, uDull: U.uDull, uPao: { value: this.t.paint_shade }, uDrops: { value: this.t.water } });
       sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\nvarying vec3 vWP;
 #ifdef CAB
 varying vec3 vE; varying float vRo; uniform vec3 uSkyE,uRoadE,uSunE; uniform vec2 uSunC;
@@ -93,7 +93,7 @@ varying vec3 vE; varying float vRo; uniform vec3 uWin;
 varying float vAO;
 #endif
 uniform float uDull; float gOcc=1.,gSun=1.;
-uniform vec3 uSunV,uCam2,uHaze2; uniform vec2 uFog2; uniform sampler2D uShd; uniform vec4 uCP,uCT; uniform vec2 uCL; uniform float uEnvK,uWet; uniform vec4 uLens;
+uniform vec3 uSunV,uCam2,uHaze2; uniform vec2 uFog2; uniform sampler2D uShd; uniform vec4 uCP,uCT; uniform vec2 uCL; uniform float uEnvK,uWet,uWho;
 #ifdef PAO
 uniform sampler2D uPao,uDrops; uniform vec4 uSkin; uniform mat4 uToCar; varying vec3 vOP,vON; float gDirt=0.;
 // what the weather and the road leave on the paint. uSkin: water, dirt, how far water has run back and down
@@ -143,10 +143,11 @@ float carSun(){ float h=max(0.,vWP.y-uCP.y); vec2 q=vWP.xz-uSunV.xz/uSunV.y*h-uC
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor*=1.-.45*uWet;\n#ifdef PAO\n gOcc=vAO>1.5?texture2D(uPao,vMapUv).r:min(vAO,1.);\n#elif defined(OUT)\n gOcc=vAO;\n#endif')
         .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n#ifdef PAO\n if(uSkin.x+uSkin.y>.01) skin(normal,clearcoatNormal,diffuseColor.rgb,roughnessFactor,metalnessFactor);\n#endif')
         .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef PAO\n material.clearcoat*=1.-gDirt*.9; material.clearcoatRoughness=mix(material.clearcoatRoughness,.6,gDirt);\n#endif')
-        .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n { float l=length(vWP-uCam2); gl_FragColor.rgb=mix(gl_FragColor.rgb,uHaze2,1.-exp(-l*uFog2.x*.9)); ${glass ? '' : 'gl_FragColor.a=uLens.w>0.&&l<uLens.x?-min(uLens.w,uLens.w*(uLens.x/l-1.)*.8):0.;'} }`);
+        .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n { float l=length(vWP-uCam2); gl_FragColor.rgb=mix(gl_FragColor.rgb,uHaze2,1.-exp(-l*uFog2.x*.9)); ${glass ? '' : 'gl_FragColor.a=uWho<.5?-(64.+min(.5/gl_FragCoord.w,63.)):-(4096.*uWho+64.*clamp(log2(1./gl_FragCoord.w),0.,7.9));'} }`);
     }; if (m.userData.cab) m.defines = { ...(m.defines || {}), CAB: 1 }; else if (!glass) m.defines = { ...(m.defines || {}), CAST: 1 }; m.customProgramCacheKey = () => 'car' + (glass ? 'g' : '') + (m.userData.cab ? 'c' : '') + (m.userData.grid || ''); return m;
   }
-  uniforms() { return { uSkin: { value: new THREE.Vector4() }, uShd: { value: this.white }, uCP: { value: new THREE.Vector4() }, uCT: { value: new THREE.Vector4(1, 0, 0, 0) }, uCL: { value: new THREE.Vector2(0, 1) }, uEnvK: { value: 1 }, uCab: { value: null }, uCabM: { value: new THREE.Matrix4() }, uCabK: { value: 0 }, uSkyE: { value: new THREE.Vector3() }, uRoadE: { value: new THREE.Vector3() }, uSunE: { value: new THREE.Vector3() }, uSunC: { value: new THREE.Vector2(0, 1) }, uWin: { value: new THREE.Vector3(0, 1, 0) }, uToCar: { value: new THREE.Matrix4() } }; }
+  // uWho: 0 your own car, 1 to 7 the rivals. With it and the distance, the motion blur knows which car it is looking at
+  uniforms() { return { uWho: { value: 0 }, uSkin: { value: new THREE.Vector4() }, uShd: { value: this.white }, uCP: { value: new THREE.Vector4() }, uCT: { value: new THREE.Vector4(1, 0, 0, 0) }, uCL: { value: new THREE.Vector2(0, 1) }, uEnvK: { value: 1 }, uCab: { value: null }, uCabM: { value: new THREE.Matrix4() }, uCabK: { value: 0 }, uSkyE: { value: new THREE.Vector3() }, uRoadE: { value: new THREE.Vector3() }, uSunE: { value: new THREE.Vector3() }, uSunC: { value: new THREE.Vector2(0, 1) }, uWin: { value: new THREE.Vector3(0, 1, 0) }, uToCar: { value: new THREE.Matrix4() } }; }
   async paint(name, big) { const k = (big ? 'L_' : 'l_') + name; return this.livery[k] ||= Promise.all([texture(`car/${k}.webp`, { aniso: big ? 6 : 2, keep: true }), texture(`car/f_${name}.webp`, { srgb: false })]); }
   mats(cu, paint, rival) {
     const T = this.t, S = o => this.patch(new THREE.MeshStandardMaterial(o), cu), I = o => { const m = new THREE.MeshStandardMaterial(o); m.userData.cab = !rival; return this.patch(m, cu); }, P = (o, g) => this.patch(new THREE.MeshPhysicalMaterial(o), cu, g), n2 = (x) => new THREE.Vector2(x, x); const M = {};
@@ -259,7 +260,7 @@ export class RivalCar extends CarView {
   }
   // front: what the driver sees, back: what the mirror sees this frame, or null
   update(car, dt, cam, front, back) {
-    this.light(car, dt); const d2 = cam.distanceToSquared(this.p0), a = d2 < 1600 * 1600 && front.intersectsSphere(this.ball), b = !!back && d2 < 400 * 400 && back.intersectsSphere(this.ball); this.front = a; this.back = b; this.root.visible = a; if (!a && !b) return;
+    this.cu.uWho.value = Math.min(7, car.id + 1); this.light(car, dt); const d2 = cam.distanceToSquared(this.p0), a = d2 < 1600 * 1600 && front.intersectsSphere(this.ball), b = !!back && d2 < 400 * 400 && back.intersectsSphere(this.ball); this.front = a; this.back = b; this.root.visible = a; if (!a && !b) return;
     const near = d2 < 45 * 45; this.l0.visible = near; this.l1.visible = !near; if (near) this.man.update(car, dt); if (near) for (let i = 0; i < 4; i++) { const w = car.wheels[i], G = this.w0[i][0]; G.position.y = w.r + THREE.MathUtils.clamp(w.c - .02, -.05, .06); G.rotation.set(w.rot, w.steer, 0); G.updateMatrix(); TM.multiplyMatrices(G.matrix, this.w0[i][1]).toArray(this.w3.array, i * 16); } if (near) this.w3.needsUpdate = true; this.settle(near ? this.l0 : this.l1);
   }
 }

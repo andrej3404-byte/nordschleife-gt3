@@ -11,13 +11,14 @@ export const U = {
   uCam: { value: new THREE.Vector3() }, uTime: { value: 0 }, uFog: { value: new THREE.Vector2(.000155, .0035) }, uHaze: { value: new THREE.Color(.62, .74, .88) }, uGlow: { value: new THREE.Color(1.5, 1.24, .92) },
   uCarSh: { value: null }, uCarShM: { value: new THREE.Matrix4() }, uCars: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -999, 0, 1)) }, uCarY: { value: new Float32Array(6) }, uCarAO: { value: null }, uLens: { value: new THREE.Vector4(3, 80, 0, 0) }, uSunT: { value: null }, uSunM: { value: new THREE.Matrix4() }, uSunS: { value: new THREE.Vector2(1, 1) }, uShK: { value: new THREE.Vector2() }, uWet: { value: 0 }, uDull: { value: 0 }, uRain: { value: 0 }, uCloud: { value: new THREE.Vector4(.75, 0, 0, 0) }, uZen: { value: new THREE.Color(.10, .24, .50) }, uPud: { value: new THREE.Vector3(.62, 0, 0) }, uWind: { value: .5 }, uTime2: { value: 0 }, uTurfA: { value: null }, uScene: { value: null }, uPV: { value: new THREE.Matrix4() }, uFlash: { value: 0 }, uHeadP: { value: new THREE.Vector4() }, uHeadD: { value: new THREE.Vector3(0, 0, 1) }, uSky2: { value: new THREE.Vector4(0, 1, 0, 0) }
 };
-// see-through things leave the picture's alpha alone: it holds how blurred that spot is
+// see-through things leave the picture's alpha alone: it holds how far away that spot is
 export const KEEP = { blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor };
-// leaves and grass need their own alpha to cut their shape, so they take over the blur of whatever is behind them
+// leaves and grass need alpha to cut their shape as well: below 1 it is how much of the spot they cover, whole spots carry their distance
 export const LEAF = { blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, blendEquationAlpha: THREE.MaxEquation, blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneFactor };
 export const LIGHT = /* glsl */`
-// alpha: 1 + blur behind the sharp zone, 65 + blur in front of it, 0 or less for cars (see post.js). uLens: sharp from, sharp to, widest blur behind, in front
-uniform vec4 uLens; float lensOf(float d){ return d>uLens.y?1.+uLens.z*(1.-uLens.y/d):d<uLens.x&&uLens.w>0.?65.+min(uLens.w,uLens.w*(uLens.x/d-1.)*.8):1.; }
+// alpha: how near a spot is, 1 + 64/distance. The sky is 1, leaves in front of it win because nearer is bigger, and depth of field and motion blur
+// both work from it, so the depth buffer never has to be stored for all samples and read back. Cars count below zero, see cars.js
+#define NEARNESS (1.+64.*min(gl_FragCoord.w,1.))
 uniform vec3 uSun,uSunCol,uSky,uGnd,uCam,uHaze,uGlow; uniform vec2 uFog; uniform float uTime,uWet,uRain,uDull; uniform vec4 uCloud;
 float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }
 float vn(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y); }

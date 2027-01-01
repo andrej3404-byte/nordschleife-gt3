@@ -1,7 +1,7 @@
 // The Graphics tab: every setting by hand. A change shows at once on the picture behind; the few that need textures or shaders
 // built again are marked and wait for one reload.
 const pc = v => Math.round(v * 100) + '%', m = v => Math.round(v) + ' m', OFF = v => v <= 0 ? 'Off' : pc(v);
-export const BASE = { dof: 1, dofF: 80, dofC: 1, mb: 1, bloom: 1, sharp: 1, haze: 1, lens: 1, bright: 1, sat: 1, con: 1, vig: 1, grain: 1, warm: 0, close: 28, sh: 2048, map: 4096, cab: 1, half: 0, fly: 560 };
+export const BASE = { dof: 1, dofF: 80, dofC: 1, mb: 1, mbR: 32, mbN: 8, mbCar: 1, bloom: 1, sharp: 1, haze: 1, lens: 1, bright: 1, sat: 1, con: 1, vig: 1, grain: 1, warm: 0, close: 28, sh: 2048, map: 4096, cab: 1, half: 0, fly: 560 };
 export const GFX = [
   ['Picture'],
   ['msaa', 'Smooth edges', { 0: 'Off', 2: '2×', 4: '4×' }],
@@ -24,8 +24,12 @@ export const GFX = [
   ['cab', 'Shadows in the cockpit', { 0: 'Off', 1: 'On' }],
   ['air', 'Light shafts', [0, 2.5, .1], OFF],
   ['haze', 'Haze', [0, 3, .1], OFF],
+  ['Motion blur'],
+  ['mb', 'Strength', [0, 2, .1], OFF],
+  ['mbR', 'Longest streak', [6, 40, 1], v => Math.round(v) + ' px'],
+  ['mbN', 'Samples', { 4: '4', 6: '6', 8: '8' }],
+  ['mbCar', 'Your own car', { 1: 'Always sharp', 0: 'By its movement' }],
   ['Effects'],
-  ['mb', 'Motion blur', [0, 2, .1], OFF],
   ['bloom', 'Glow', [0, 2.5, .1], OFF],
   ['sharp', 'Sharpening', [0, 2, .1], OFF],
   ['lens', 'Rain on the camera', [0, 2, .1], OFF],
