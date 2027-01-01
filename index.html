@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Nordschleife GT3</title>
+<meta name="claude:search" content="A realistic 3D racing simulator for iPad and desktop. Drive a GT3 car around the laser-scanned Nürburgring Nordschleife in changing weather: sun, clouds, rain, storms and fog, with wet tarmac, spray and a working wiper. Race seven rivals or chase your best lap, with cockpit view, real engine recordings, and touch, tilt, keyboard, or PS4, PS5 and Xbox controllers. Also: racing game, driving sim, car game, hot lap.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Nordschleife">
+<meta name="web-app" content="1">
+<meta name="theme-color" content="#000000">
+<link rel="apple-touch-icon" href="assets/icon/180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="assets/icon/192.png">
+<link rel="manifest" href="manifest.json">
+<link rel="stylesheet" href="css/app.css">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
+</head>
+<body class="loading">
+<svg hidden><defs><symbol id="i-cam" viewBox="0 0 24 24"><path d="M4 8h4l1.6-2.5h4.8L16 8h4v11H4z"/><circle cx="12" cy="13.2" r="3.4"/></symbol><symbol id="i-note" viewBox="0 0 24 24"><path d="M9 17.5V5.5l10-2v12"/><circle cx="6.6" cy="17.5" r="2.4"/><circle cx="16.6" cy="15.5" r="2.4"/></symbol><symbol id="i-reset" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5"/><path d="M7.5 2.8 6.6 7l4.2.8"/></symbol><symbol id="i-pause" viewBox="0 0 24 24"><path d="M8.5 5.5v13M15.5 5.5v13" stroke-width="3.2"/></symbol><symbol id="i-set" viewBox="0 0 24 24"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.5" cy="7" r="2.4"/><circle cx="8.5" cy="17" r="2.4"/></symbol><symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></symbol><symbol id="i-pad" viewBox="0 0 24 24"><path d="M7 6.5h10c3 0 4 3 4.5 7 .3 2.600-.5 4.500-2.200 4.500-1.900 0-2.500-3-4.300-3H9c-1.800 0-2.400 3-4.300 3-1.700 0-2.500-1.900-2.200-4.500C3 9.500 4 6.500 7 6.500z"/><path d="M8 9v4M6 11h4M15.500 10v.01M17.800 12v.01" stroke-width="2.300"/></symbol><symbol id="i-dynamic" viewBox="0 0 24 24"><circle cx="9" cy="9" r="3"/><path d="M9 2.8v1.4M2.8 9h1.4M4.6 4.6l1 1M13.4 4.6l-1 1M4.6 13.4l1-1"/><path d="M9.5 19a3 3 0 0 1 .3-6 4.4 4.4 0 0 1 8.3 1 2.6 2.6 0 0 1-.4 5z"/></symbol><symbol id="i-clear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></symbol><symbol id="i-cloudy" viewBox="0 0 24 24"><path d="M7 18.5a4 4 0 0 1 .3-8 5.6 5.6 0 0 1 10.6 1.3 3.4 3.4 0 0 1-.5 6.7z"/></symbol><symbol id="i-rain" viewBox="0 0 24 24"><path d="M7 14.5a3.8 3.8 0 0 1 .3-7.5 5.4 5.4 0 0 1 10.3 1.2 3.2 3.2 0 0 1-.5 6.3"/><path d="M9 15.5 7.8 19M13 15.5l-1.2 3.5M17 15.5 15.8 19"/></symbol><symbol id="i-storm" viewBox="0 0 24 24"><path d="M7 13.5a3.8 3.8 0 0 1 .3-7.5 5.4 5.4 0 0 1 10.3 1.2 3.2 3.2 0 0 1-.5 6.3"/><path d="m12.8 11-3 5h4l-2.4 4.6"/></symbol><symbol id="i-fog" viewBox="0 0 24 24"><path d="M4 8h12M8 12h12M4 16h13M19 8h1M4 12h1"/></symbol><symbol id="i-overcast" viewBox="0 0 24 24"><path d="M7 18.5a4 4 0 0 1 .3-8 5.6 5.6 0 0 1 10.6 1.3 3.4 3.4 0 0 1-.5 6.7z"/></symbol><symbol id="i-drizzle" viewBox="0 0 24 24"><path d="M7 14.5a3.8 3.8 0 0 1 .3-7.5 5.4 5.4 0 0 1 10.3 1.2 3.2 3.2 0 0 1-.5 6.3"/><path d="M9 15.5 7.8 19M13 15.5l-1.2 3.5M17 15.5 15.8 19"/></symbol><symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5.2v13.6L19 12z"/></symbol><symbol id="i-full" viewBox="0 0 24 24"><path d="M4.5 9.5v-5h5M14.5 4.5h5v5M19.5 14.5v5h-5M9.5 19.5h-5v-5"/></symbol></defs></svg>
+<div id="edge" aria-hidden="true"></div>
+<canvas id="gl"></canvas>
+
+<div id="toast" role="status"></div>
+<div id="load">
+  <h1>Nordschleife GT3</h1>
+  <p id="loadMsg">Unloading the car</p>
+  <div class="bar"><i id="loadBar"></i></div>
+  <p id="loadNum"></p>
+</div>
+
+<div id="hud" hidden>
+  <div id="left"><div id="pos"><b id="posN">8</b><span id="posOf">of 8</span></div><ol id="board" aria-label="Standings"></ol></div>
+  <div id="mid"><div id="times"><b id="tLap">0:00.0</b><span id="tDelta"></span><span id="prog"><em></em></span><small id="tBest"></small></div></div>
+  <div id="right"><nav id="tools"><button id="bRec" class="ico" aria-pressed="false" aria-label="Record a replay"><i></i><span id="recT">REC</span></button><button id="bClean" class="ico" aria-label="Hide or show the display"><svg class="i" aria-hidden="true"><use href="#i-eye"/></svg></button><button id="bCam" class="ico" aria-label="Change view"><svg class="i" aria-hidden="true"><use href="#i-cam"/></svg></button><button id="bMusic" class="ico" aria-label="Next song or music off"><svg class="i" aria-hidden="true"><use href="#i-note"/></svg></button><button id="bReset" class="ico" aria-label="Put the car back on the road"><svg class="i" aria-hidden="true"><use href="#i-reset"/></svg></button><button id="bPause" class="ico" aria-label="Pause"><svg class="i" aria-hidden="true"><use href="#i-pause"/></svg></button></nav><canvas id="map" width="300" height="300"></canvas><button id="wxNow" aria-label="Change the weather"><svg class="i" aria-hidden="true"><use href="#i-clear"/></svg><span></span></button></div>
+  <div id="corner"></div>
+  <div id="msg"></div>
+  <div id="lights"><i></i><i></i><i></i><i></i><i></i></div>
+  <div id="dash"><svg viewBox="0 0 212 190" aria-hidden="true"><path class="bg" d="M31.4 146.6A88 88 0 1 1 180.6 146.6"/><path class="bk" d="M29.8 144.0A88 88 0 1 1 182.2 144.0"/><path class="rz" d="M194.0 100.5A88 88 0 0 1 182.2 144.0"/><path id="revArc" pathLength="100" stroke-dasharray="0 200" d="M29.8 144.0A88 88 0 1 1 182.2 144.0"/><text x="37.0" y="106.1">1</text><text x="44.2" y="73.2">2</text><text x="66.1" y="47.7">3</text><text x="97.5" y="35.5">4</text><text x="130.9" y="39.7">5</text><text x="158.4" y="59.1">6</text><text x="173.4" y="89.2">7</text><text x="172.4" y="122.9">8</text></svg><div id="aids"><i id="aTC">TC</i><i id="aABS">ABS</i></div><b id="gear">N</b><b id="kmh">0</b><small id="unit">km/h</small></div>
+  
+</div>
+
+<div id="pads" hidden>
+  <div id="steerZone"></div>
+  <div id="steerKnob"><svg viewBox="-74 -74 148 148" aria-hidden="true"><circle r="70" fill="#0f111599"/><path d="M-34-46Q0-58 34-46M-34 46Q0 56 34 46M-34-46Q-64-34-60 4-58 34-34 46M34-46Q64-34 60 4 58 34 34 46" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round"/><path d="M-54-6h24l9-13h42l9 13h24M-22-17-14 24h28l8-41" fill="#fff" fill-opacity=".9" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><rect x="-14" y="-10" width="28" height="17" rx="3" fill="#0f1115"/><path d="M0-57v9" stroke="#e0142e" stroke-width="9"/></svg></div><span id="steerHint">Hold and slide to steer</span>
+  <div id="pedals"><div><button id="sDown" class="shift" aria-label="Gear down">−</button><div id="brake" class="pedal"><span>Brake</span></div></div><div><button id="sUp" class="shift" aria-label="Gear up">+</button><div id="gas" class="pedal"><span>Throttle</span></div></div></div>
+</div>
+
+<main id="menu" hidden>
+  <header><div><h1>Nordschleife GT3</h1><p>20.8 km through the Eifel forest, laser-scanned bump by bump</p></div><span><button id="mRep" class="rep" hidden>Play replay</button><button id="bFull" class="ico" aria-pressed="false" aria-label="Full screen" hidden><svg class="i" aria-hidden="true"><use href="#i-full"/></svg></button><button id="bSet" class="ico" aria-label="Settings"><svg class="i" aria-hidden="true"><use href="#i-set"/></svg></button></span></header>
+  <section id="deck">
+    <div class="line">
+      <div id="livery"><b id="carName"></b><div id="cars" aria-label="Car"></div></div>
+      <fieldset id="fWeather" class="sky"><legend class="sr">Weather</legend></fieldset>
+    </div>
+    <div class="line" id="plan">
+      <fieldset id="fSession"><legend class="sr">Session</legend></fieldset>
+      <div id="opts"><fieldset id="fLevel"><legend>Help</legend></fieldset><fieldset id="fRivals"><legend>Rivals</legend></fieldset></div>
+      <button id="go">Drive</button>
+    </div>
+    <p id="note" role="status"></p>
+  </section>
+</main>
+
+<div id="fps" hidden></div>
+<div id="pause" class="sheet" hidden><div><h2>Paused</h2><div class="set"><b>Weather</b><fieldset id="fWeather2" class="sky"><legend class="sr">Weather</legend></fieldset><label for="vFx2">Car sound</label><input id="vFx2" type="range" min="0" max="1" step=".05"><label for="vMu2">Music</label><input id="vMu2" type="range" min="0" max="1" step=".05"></div><div class="act"><button id="pGo" class="main">Continue</button><button id="pSet">Settings</button><button id="pRep" class="rep" hidden>Play replay</button><button id="pAgain">Restart</button><button id="pMenu">Garage</button></div><p class="keys"></p></div></div>
+<div id="settings" class="sheet" hidden><div>
+  <fieldset id="fTab" class="tabs"><legend class="sr">Settings</legend></fieldset>
+  <div class="set" data-tab="show">
+    <b>Display</b><fieldset id="fShow"><legend class="sr">How much to show</legend></fieldset>
+    <label for="vSize">Size</label><input id="vSize" type="range" min=".5" max="1.4" step=".05">
+    <label for="vSee">Strength</label><input id="vSee" type="range" min=".15" max="1" step=".05">
+    <b>Show</b><div id="parts"></div>
+    <label for="vPad">Pedal size</label><input id="vPad" type="range" min=".6" max="1.4" step=".05">
+    <label for="vPadSee">Pedal strength</label><input id="vPadSee" type="range" min="0" max="1" step=".05">
+    <b>Pedals on</b><fieldset id="fSide"><legend class="sr">Pedal side</legend></fieldset>
+  </div>
+  <div class="set" data-tab="gfx" hidden>
+    <b>Quality</b><fieldset id="fQual"><legend class="sr">Quality</legend></fieldset><p id="gNote" role="status"></p>
+    <label for="gFps">Frame rate</label><label class="tick"><input id="gFps" type="checkbox"><span>Show it while driving</span></label>
+    <div id="gfx"></div>
+    <button id="gReload" class="main" hidden>Reload to apply</button>
+  </div>
+  <div class="set" data-tab="pad" hidden>
+    <b>Controller</b><p id="padName"></p>
+    <label for="vDead">Dead zone</label><input id="vDead" type="range" min="0" max=".3" step=".01">
+    <label for="vSoft">Soft centre</label><input id="vSoft" type="range" min="1" max="2.6" step=".1">
+    <label for="vVib">Vibration</label><input id="vVib" type="range" min="0" max="1" step=".1">
+    <ul id="keys"></ul>
+  </div>
+  <div class="set" data-tab="game" hidden>
+    <b>Steering</b><fieldset id="fSteer"><legend class="sr">Steering</legend></fieldset><p id="sNote" role="status"></p>
+    <b>Speed in</b><fieldset id="fUnit"><legend class="sr">Speed unit</legend></fieldset>
+    <label for="vFx">Car sound</label><input id="vFx" type="range" min="0" max="1" step=".05">
+    <label for="vMu">Music</label><input id="vMu" type="range" min="0" max="1" step=".05">
+  </div>
+  <div class="act"><button id="sBack" class="main">Done</button><button id="sReset">Reset display</button><button id="bCredits">Credits</button></div><p class="keys"></p>
+</div></div>
+<div id="replay" hidden>
+  <div id="rpTop"><fieldset id="fShot"><legend class="sr">Camera</legend></fieldset><button id="rpExit">Close replay</button></div>
+  <div id="rpBar">
+    <div class="rpl"><button id="rpPlay" class="ico" aria-label="Play or pause"><svg class="i" aria-hidden="true"><use href="#i-pause"/></svg></button><b id="rpTime">0:00</b><div id="rpLine"><i id="rpPart"></i><input id="rpSeek" type="range" min="0" max="1" step=".001" value="0" aria-label="Position in the replay"></div><b id="rpLen">0:00</b><button id="rpRate" aria-label="Playback speed">1×</button></div>
+    <div class="rpl"><button id="rpIn">Video starts here</button><button id="rpOut">Video ends here</button><span id="rpSpan"></span><button id="rpFilm" class="main">Export 60 FPS video</button></div>
+  </div>
+</div>
+<div id="film" class="sheet" hidden><div><h2 id="fiHead">Making the video</h2><div class="bar"><i id="fiBar"></i></div><p id="fiText" role="status"></p><p id="fiNote"></p><div class="act"><button id="fiSave" class="main" hidden>Save video</button><button id="fiStop">Cancel</button></div></div></div>
+<div id="results" class="sheet" hidden><div><h2 id="rHead">Finished</h2><p id="rTime"></p><p id="rSub"></p><ol id="rList"></ol><div class="act"><button id="rAgain" class="main">Go again</button><button id="rRep" class="rep" hidden>Play replay</button><button id="rMenu">Garage</button></div></div></div>
+<div id="credits" class="sheet" hidden><div>
+  <h2>Credits</h2>
+  <p>This is a private, non-commercial fan project. The circuit, car, sky, sounds and music come from the people below.</p>
+  <h3>Circuit</h3>
+  <p>Nürburgring Nordschleife by <a href="https://librecorsa.org" target="_blank" rel="noopener">LibreCorsa</a>, © 2026 Alp Yalay, <a href="https://creativecommons.org/licenses/by-nc-sa/4.0/" target="_blank" rel="noopener">CC BY-NC-SA 4.0</a>. Changed here: cut into tiles, relit, with a replanted forest, baked tree shadows and puddles worked out from the scanned surface. Contains © GeoBasis-DE / LVermGeoRP 2025, dl-de/by-2-0, www.lvermgeo.rlp.de [data edited]. Names © OpenStreetMap contributors, ODbL. Nürburgring and Nordschleife are names of the circuit's owner, who has no part in this.</p>
+  <h3>Car</h3>
+  <p>LC-GT3 by <a href="https://librecorsa.org" target="_blank" rel="noopener">LibreCorsa</a>, © 2026 Alp Yalay, <a href="https://github.com/librecorsa/lc-gt3" target="_blank" rel="noopener">AGPL-3.0 with a credit rule</a>. Changed here: lighter meshes, smaller textures, live screens. This page's code is readable as served and offered under the same licence.</p>
+  <h3>Engine, all real cars</h3>
+  <p>Ferrari 360 Spider by PritzProductions (CC0). Ferrari 355 engine bay by enginemusic (<a href="https://creativecommons.org/licenses/by/3.0/" target="_blank" rel="noopener">CC BY 3.0</a>, trimmed, pitch steadied and looped). 2012 Red Bull Renault V8 at Sydney Motorsport Park by Ears68 (CC0). Ferrari start-up by Oscar_Patrick (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, trimmed). Backfires by craigsmith (CC0). All from Freesound.</p>
+  <h3>Tyres, wind, gravel, impacts, birds</h3>
+  <p>Freesound recordings by audible-edge and others, released as CC0, gathered by the mellow-road, horizon-open-roads and Streetbound projects.</p>
+  <h3>Music</h3>
+  <p>Night Driving and 50 Over the Speed Limit by HoliznaCC0. Dizzy Racing by Zane Little. Giga Metal, Super Metal, Ultra Metal and Snowboard Rock by Loyalty Freak Music. All CC0, via the Free Music Archive.</p>
+  <h3>Rain and thunder</h3>
+  <p>Recorded by cdrk (Freesound 264598), lebaston100 (243628), itsramon (640360) and jimsim (238155), all <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, trimmed, looped and filtered here.</p>
+  <h3>Buildings</h3>
+  <p>Shapes of the real buildings from the circuit data credited above. Walls put together from scans: plaster and roof tiles from ambientCG by way of the OSM2World style (CC0); roller shutters, curtains, steel sheet and stone from Poly Haven (CC0).</p>
+  <h3>Driver, spray and smoke</h3>
+  <p>Gloves from the SteamVR Unity Plugin, © Valve Corporation (BSD 3-Clause), posed here round this car's wheel. Suit fabric from the Wayfair Sheen Chair glTF sample (CC0), draped by a cloth simulation. The driver's body comes from Microsoft's <a href="https://github.com/microsoft/Microsoft-Rocketbox" target="_blank" rel="noopener">Rocketbox avatars</a> (MIT), posed for this seat and dressed in a racing suit here. Helmet by flavio, <a href="https://opengameart.org/content/low-poly-racing-helmet" target="_blank" rel="noopener">OpenGameArt</a> (OGA-BY 3.0), rounded and repainted here. Mist and smoke frames from PlayCanvas (MIT). Water on the bodywork simulated for this game. Splashes simulated for this game. <a href="assets/licences.txt" target="_blank" rel="noopener">Licence texts</a>.</p>
+  <h3>Trees, grass, sky and textures</h3>
+  <p>Every tree, bush, tuft and flower is a Poly Haven 3D scan (CC0), drawn here from eight sides. Skies from ambientCG (CC0). Asphalt, gravel, grass, soil, forest floor, concrete, steel and worn paint are Poly Haven scans (CC0), with their relief and gloss.</p>
+  <h3>Software and lettering</h3>
+  <p>three.js (MIT), meshoptimizer (MIT), mp4-muxer by Vanilagy (MIT), Barlow Semi Condensed by Jeremy Tribby (SIL Open Font Licence).</p>
+  <div class="act"><button id="cBack" class="main">Close</button></div>
+</div></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

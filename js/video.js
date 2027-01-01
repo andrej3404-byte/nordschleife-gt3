@@ -1,0 +1,60 @@
+// Turning a replay into a film. Every picture gets the time it belongs to, a whole number of sixtieths, no matter how long it took to draw.
+import { Muxer, StreamTarget } from '../lib/mp4-muxer.js';
+import { Tape } from './audio.js';
+export const FPS = 60;
+const wait = ms => new Promise(f => setTimeout(f, ms)), within = (p, ms) => Promise.race([p, wait(ms).then(() => { throw new Error('no answer'); })]);
+// what this device can really encode at this size: asked for, then tried with one picture, because some browsers promise more than they keep
+const KINDS = [...['avc1.640033', 'avc1.640034', 'avc1.640032', 'avc1.64002a', 'avc1.4d0033', 'avc1.42e033', 'avc1.42e02a'].map(c => [c, 'avc']), ['hvc1.1.6.L153.B0', 'hevc'], ['vp09.00.51.08', 'vp9'], ['av01.0.13M.08', 'av1']];
+async function choose(canvas, w, h) {
+  if (!('VideoEncoder' in window) || !('VideoFrame' in window)) return null; const bitrate = Math.round(Math.min(40e6, Math.max(6e6, w * h * FPS * .125)));
+  for (const [codec, mux] of KINDS) {
+    const cfg = { codec, width: w, height: h, bitrate, framerate: FPS, latencyMode: 'quality' }; if (mux === 'avc') cfg.avc = { format: 'avc' }; if (mux === 'hevc') cfg.hevc = { format: 'hevc' }; let e;
+    try { const s = await VideoEncoder.isConfigSupported(cfg); if (!s.supported) continue; let got = 0, bad = null; e = new VideoEncoder({ output: () => got++, error: x => bad = x }); e.configure(cfg); const f = new VideoFrame(canvas, { timestamp: 0, duration: 16667 }); e.encode(f, { keyFrame: true }); f.close(); await within(e.flush(), 6000); if (!got || bad) continue; return { cfg, mux }; } catch { } finally { try { e?.close(); } catch { } }
+  } return null;
+}
+async function voice() {
+  if (!('AudioEncoder' in window) || !('AudioData' in window) || !window.OfflineAudioContext) return null;
+  for (const [codec, mux] of [['mp4a.40.2', 'aac'], ['opus', 'opus']]) { const cfg = { codec, sampleRate: 48000, numberOfChannels: 2, bitrate: 192000 }; try { if ((await AudioEncoder.isConfigSupported(cfg)).supported) return { cfg, mux }; } catch { } } return null;
+}
+// The file grows in pieces the browser may keep outside the page's own memory; only its first bytes stay at hand, because the length is written there last.
+class Pile {
+  constructor() { this.parts = []; this.now = []; this.size = 0; this.held = 0; this.head = null; }
+  add(d, pos) {
+    if (pos < this.size) { const H = this.head; if (pos + d.length <= H.length) H.set(d, pos); else throw new Error('cannot rewrite the film'); return; }
+    if (pos > this.size) throw new Error('gap in the film'); let c = d.slice(); this.size += c.length; if (!this.head) { this.head = c; return; } if (this.head.length < 64) { const j = new Uint8Array(this.head.length + c.length); j.set(this.head); j.set(c, this.head.length); this.head = j; return; }
+    this.now.push(c); this.held += c.length; if (this.held > 8e6) { this.parts.push(new Blob(this.now)); this.now = []; this.held = 0; }
+  }
+  blob(type) { return new Blob([this.head, ...this.parts, ...this.now], { type }); }
+}
+// the usual way: WebCodecs, H.264 and AAC in an MP4
+class Film {
+  constructor(canvas, v, a, snd) {
+    this.c = canvas; this.pile = new Pile(); this.err = null; const fail = e => this.err ||= e; this.mux = new Muxer({ target: new StreamTarget({ onData: (d, p) => this.pile.add(d, p) }), fastStart: false, firstTimestampBehavior: 'strict', video: { codec: v.mux, width: v.cfg.width, height: v.cfg.height, frameRate: FPS }, ...(a ? { audio: { codec: a.mux, numberOfChannels: 2, sampleRate: 48000 } } : {}) });
+    this.v = new VideoEncoder({ output: (c, m) => { try { this.mux.addVideoChunk(c, m); } catch (e) { fail(e); } }, error: fail }); this.v.configure(v.cfg); this.type = 'video/mp4'; this.ext = 'mp4'; this.exact = true; this.sound = !!a;
+    if (a) { this.a = new AudioEncoder({ output: (c, m) => { try { this.mux.addAudioChunk(c, m); } catch (e) { fail(e); } }, error: fail }); this.a.configure(a.cfg); this.at = 0; this.tape = new Tape(snd, (L, R) => this.pcm(L, R)); }
+  }
+  pcm(L, R) { for (let i = 0; i < L.length; i += 4800) { const n = Math.min(4800, L.length - i), d = new Float32Array(n * 2); d.set(L.subarray(i, i + n)); d.set(R.subarray(i, i + n), n); const q = new AudioData({ format: 'f32-planar', sampleRate: 48000, numberOfFrames: n, numberOfChannels: 2, timestamp: Math.round(this.at / 48000 * 1e6), data: d }); this.a.encode(q); q.close(); this.at += n; } }
+  async frame(i) { if (this.err) throw this.err; const f = new VideoFrame(this.c, { timestamp: Math.round(i * 1e6 / FPS), duration: Math.round(1e6 / FPS) }); this.v.encode(f, { keyFrame: i % 120 === 0 }); f.close(); while (this.v.encodeQueueSize > 4 && !this.err) await wait(3); }
+  async end(seconds) { if (this.tape) await this.tape.end(seconds); await this.v.flush(); if (this.a) await this.a.flush(); if (this.err) throw this.err; this.mux.finalize(); this.close(); return this.pile.blob(this.type); }
+  close() { for (const e of [this.v, this.a]) try { if (e && e.state !== 'closed') e.close(); } catch { } }
+}
+// The fallback for browsers without WebCodecs. MediaRecorder stamps pictures with the clock on the wall, so this one is only as even as the drawing is quick.
+class Camcorder {
+  constructor(canvas) {
+    this.type = ['video/mp4;codecs=avc1.640033', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find(t => MediaRecorder.isTypeSupported?.(t)) || ''; this.ext = /mp4/.test(this.type) ? 'mp4' : 'webm'; this.exact = this.sound = false; let s = canvas.captureStream(0), t = s.getVideoTracks()[0]; if (!t.requestFrame) { s = canvas.captureStream(FPS); t = s.getVideoTracks()[0]; } this.t = t; this.got = []; this.r = new MediaRecorder(s, { ...(this.type ? { mimeType: this.type } : {}), videoBitsPerSecond: Math.min(30e6, canvas.width * canvas.height * 7) }); this.r.ondataavailable = e => e.data.size && this.got.push(e.data); this.r.onerror = e => this.err = e.error || new Error('recorder'); this.r.start(1000); this.t0 = performance.now();
+  }
+  async frame(i) { if (this.err) throw this.err; this.t.requestFrame?.(); const left = this.t0 + (i + 1) * 1000 / FPS - performance.now(); if (left > 1) await wait(left); }
+  async end() { await new Promise(f => { this.r.onstop = f; this.r.stop(); }); this.t.stop(); return new Blob(this.got, { type: this.type.split(';')[0] || 'video/webm' }); }
+  close() { try { if (this.r.state !== 'inactive') this.r.stop(); this.t.stop(); } catch { } }
+}
+export async function film(canvas, snd) {
+  const v = await choose(canvas, canvas.width, canvas.height); if (v) return new Film(canvas, v, snd ? await voice() : null, snd); if (window.MediaRecorder && canvas.captureStream) return new Camcorder(canvas); return null;
+}
+
+// Handing the film over. Inside Claude the app has to ask; on the iPad the share sheet offers Save Video; elsewhere it is an ordinary download.
+let store = null; export const ready = () => { try { store ||= window.claude?.use?.('downloads')?.catch?.(() => null) || null; } catch { store = null; } };
+export async function keep(blob, name) {
+  const s = store && await Promise.race([store, wait(1500).then(() => null)]); if (s) { try { await s.save({ filename: name, data: blob }); return 'saved'; } catch (e) { if (e?.code === 'declined') return 'no'; if (e?.code === 'rate_limited') return 'again'; if (e?.code === 'host_unavailable') return 'host'; throw e; } }
+  const f = new File([blob], name, { type: blob.type }); if (matchMedia('(pointer:coarse)').matches && navigator.canShare?.({ files: [f] })) { try { await navigator.share({ files: [f] }); return 'saved'; } catch (e) { if (e.name === 'AbortError') return 'no'; } }
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 6e4); return 'saved';
+}
