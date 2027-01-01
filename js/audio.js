@@ -32,8 +32,8 @@ export class Sound {
   // a sound nobody can hear is unplugged, so its loops and filters cost nothing; plugged back in the moment it is needed
   _live(o, node, v, t) { if (this.clock != null) return true; if (v > 1e-4) { o.quiet = 0; if (o.cut) { o.cut = false; node.connect(this.fx); } return true; } o.quiet ||= t; if (!o.cut && t - o.quiet > .8) { o.cut = true; node.disconnect(); } return !o.cut; }
   _drive(E, rpm, load, vol, lpHz, pan, dop = 1) {
-    if (!this._live(E, E.out, vol, this.now)) return; const t = this.now, k = .025, r = clamp(rpm, 700, 8400); let hi = RPM.findIndex(x => x >= r); if (hi < 0) hi = 6; const lo = Math.max(0, hi - 1); const f = hi === lo ? 1 : clamp((Math.log(r) - Math.log(RPM[lo])) / (Math.log(RPM[hi]) - Math.log(RPM[lo])), 0, 1), w = f * f * (3 - 2 * f);
-    for (let i = 0; i < 7; i++) { const q = E.L[i], g = i === hi && i === lo ? 1 : i === hi ? Math.sin(w * Math.PI / 2) : i === lo ? Math.cos(w * Math.PI / 2) : 0; to(q.a.gain, g, t, k); if (g > .001) to(q.s.playbackRate, r / q.r * dop, t, .012, .0008); }
+    if (!this._live(E, E.out, vol, this.now)) return; const t = this.now, k = Math.max(.025, this.lag || 0), r = clamp(rpm, 700, 8400); let hi = RPM.findIndex(x => x >= r); if (hi < 0) hi = 6; const lo = Math.max(0, hi - 1); const f = hi === lo ? 1 : clamp((Math.log(r) - Math.log(RPM[lo])) / (Math.log(RPM[hi]) - Math.log(RPM[lo])), 0, 1), w = f * f * (3 - 2 * f);
+    for (let i = 0; i < 7; i++) { const q = E.L[i], g = i === hi && i === lo ? 1 : i === hi ? Math.sin(w * Math.PI / 2) : i === lo ? Math.cos(w * Math.PI / 2) : 0; to(q.a.gain, g, t, k); if (g > .001) to(q.s.playbackRate, r / q.r * dop, t, Math.max(.012, this.lag || 0), .0008); }
     to(E.out.gain, vol, t, .03); to(E.lp.frequency, lpHz, t, .04, .01); to(E.hs.gain, -9 + load * 11, t, .04, .01); if (E.pan) to(E.pan.pan, clamp(pan, -1, 1), t, .04, .02);
   }
   one(n, v = 1, rate = 1, pan = 0, bus) { if (!this.ready || !this.buf[n]) return; const C = this.ctx, s = C.createBufferSource(); s.buffer = this.buf[n]; s.playbackRate.value = rate; const g = C.createGain(); g.gain.value = v; s.connect(g); if (C.createStereoPanner) { const p = C.createStereoPanner(); p.pan.value = pan; g.connect(p).connect(bus || this.fx); } else g.connect(bus || this.fx); s.start(this.clock ?? 0); return s; }
@@ -72,8 +72,8 @@ export class Sound {
 // overlap by half a second and are faded into one another, so a long film never has to be in memory as a whole.
 const SR = 48000, PART = 10, LAP = .5, PRE = .3;
 export class Tape {
-  constructor(snd, out) { this.src = snd; this.out = out; this.live = []; this.n = 0; this.t = 0; this.q = Promise.resolve(); this.tail = null; }
-  _part() { const k = this.n++, o = Object.create(Sound.prototype), from = k * PART - PRE; Object.assign(o, { raw: {}, buf: this.src.buf, vol: { ...this.src.vol }, ctx: new OfflineAudioContext(2, Math.round((PRE + PART + LAP) * SR), SR), clock: 0, from, k, wetK: this.src.wetK }); o._wire(o._desk(o.vol.fx)); this.live.push(o); return o; }
+  constructor(snd, out, gap = 1 / 60) { this.src = snd; this.out = out; this.gap = gap; this.live = []; this.n = 0; this.t = 0; this.q = Promise.resolve(); this.tail = null; }
+  _part() { const k = this.n++, o = Object.create(Sound.prototype), from = k * PART - PRE; Object.assign(o, { raw: {}, buf: this.src.buf, vol: { ...this.src.vol }, ctx: new OfflineAudioContext(2, Math.round((PRE + PART + LAP) * SR), SR), clock: 0, lag: this.gap > .02 ? this.gap * .7 : 0, from, k, wetK: this.src.wetK }); o._wire(o._desk(o.vol.fx)); this.live.push(o); return o; }
   // all pieces this moment belongs to
   at(t) { this.t = t; while (this.n * PART - PRE <= t) this._part(); while (this.live.length && t > this.live[0].from + PRE + PART + LAP) this._done(this.live.shift()); for (const o of this.live) o.clock = Math.max(0, t - o.from); }
   frame(...a) { for (const o of this.live) o.frame(...a); }

@@ -67,6 +67,12 @@ vec4 cell(vec2 id,vec2 P,out float gloss){ vec2 c=vec2(id.x+.5*id.y,.8660254*id.
  vec3 q=y<t.x?vec3(1.,0.,.94):y<t.x+t.y?vec3(1.,1.,.81):y>1.-t.z?vec3(0.,1.,.76):vec3(0.,0.,.80); gloss=q.z; vec2 k=normalize(h.xy-.5+1e-4); mat2 R=mat2(k.x,k.y,-k.y,k.x); return textureLod(uTurfA,(q.xy+.5+(h.zw-.5)*.28+R*(P-c)*.5)*.5,gLod); }
 #endif
 // rings from raindrops landing in standing water
+#if defined(GROUND)||defined(LAWN)
+#define RINGS 0.
+#else
+#define RINGS .10
+#endif
+// rings of raindrops: on tarmac everywhere, on soil and grass only where water stands
 vec2 rings(vec2 p,float t){ vec2 n=vec2(0.); for(int k=0;k<2;k++){ vec2 c=floor(p),f=fract(p)-.5; float h=h21(c+float(k)*17.); float a=fract(t*1.4+h); vec2 o=(vec2(h21(c+3.1),h21(c+7.7))-.5)*.5; vec2 d=f-o; float r=length(d); float w=sin((r-a*.45)*52.)*smoothstep(.09,0.,abs(r-a*.45))*(1.-a); n+=d/max(r,.01)*w; p=p*1.31+5.7; t+=.37; } return n; }
 // mirror image for wet tarmac: look the reflected ray up in the last frame
 vec3 mirrored(vec3 P,vec3 R){ vec3 base=skyRef(R)*mix(vec3(.30,.34,.30),vec3(1.),smoothstep(.10,.55,R.y)); vec3 col=base; vec4 q=uPV*vec4(P+R*55.,1.); vec2 u=q.xy/q.w*.5+.5; if(q.w>0.){ vec2 e=smoothstep(vec2(0.),vec2(.06),u)*smoothstep(vec2(1.),vec2(.94),u); vec4 s=texture2D(uScene,u); col=mix(base,s.rgb,e.x*e.y*step(.5,s.a)); }
@@ -174,7 +180,7 @@ void main(){
    { vec2 ln=texture2D(uLine,vec2(vSD.x/uLen,.25)).rg; float o=vSD.y-ln.x; line=exp(-o*o/2.4); }
 #endif
    film=clamp(uWet*1.25-line*uPud.z-.25*n*(1.-uWet),0.,1.); pud=smoothstep(uPud.x,uPud.x+.22,p+n*.42)*film*max(0.,vN.y);
-   alb.rgb*=mix(1.,.46,film*(1.-uMetal)); rough=mix(rough,mix(.30,.03,pud),film); vec3 up=normalize(vN); N=normalize(mix(N,up,film*.55+pud*.45)); if(uRain>.02&&dist<26.){ vec2 r=rings(vP.xz*5.5,uTime)*uRain*(1.-dist/26.); N=normalize(N+vec3(r.x,0.,r.y)*(.10+.30*pud)); } nv=max(dot(N,V),.03); nl=max(dot(N,uSun),0.); H=normalize(V+uSun); nh=max(dot(N,H),0.); }
+   alb.rgb*=mix(1.,.46,film*(1.-uMetal)); rough=mix(rough,mix(.30,.03,pud),film); vec3 up=normalize(vN); N=normalize(mix(N,up,film*.55+pud*.45)); if(uRain>.02&&dist<26.){ vec2 r=rings(vP.xz*5.5,uTime)*uRain*(1.-dist/26.); N=normalize(N+vec3(r.x,0.,r.y)*(RINGS+.30*pud)); } nv=max(dot(N,V),.03); nl=max(dot(N,uSun),0.); H=normalize(V+uSun); nh=max(dot(N,H),0.); }
 #endif
   float mic=clamp(nl*1.15+2.*ao*ao-.92,0.,1.); ao*=foot; sun*=mix(1.,foot,.6); float dull=dullOf(sun*nl*3.),hid=hidden(ao*roof,dull);
   float a=rough*rough,a2=a*a,dn=nh*nh*(a2-1.)+1.; float k=(rough+1.)*(rough+1.)*.125; float D=a2/(3.14159*dn*dn); float G=1./(4.*(nl*(1.-k)+k)*(nv*(1.-k)+k));

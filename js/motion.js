@@ -24,20 +24,30 @@ const TILES = /* glsl */`precision highp sampler2D; uniform sampler2D t; void ma
 const AROUND = /* glsl */`precision highp sampler2D; uniform sampler2D t; void main(){ ivec2 p=ivec2(gl_FragCoord.xy),e=textureSize(t,0)-1; vec2 V=vec2(0.); float m=0.,lo=1e3,c=0.; for(int y=-1;y<2;y++) for(int x=-1;x<2;x++){ vec4 q=texelFetch(t,clamp(p+ivec2(x,y),ivec2(0),e),0); float l=length(q.xy); lo=min(lo,q.z); c=max(c,q.w); if(l>m){ m=l; V=q.xy; } } gl_FragColor=vec4(V,lo,c); }`;
 // alpha of the result: 0 nothing moves; 1 + distance step + share for the world; 30 + share where the own car is in front (only the world behind it
 // is gathered there); minus share for a wheel. The last pass uses this to put the streaks back without spilling over edges.
-const GATHER = /* glsl */`precision highp sampler2D; uniform sampler2D c,vel,tile; uniform vec2 px;
-float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
-float cone(float s,float l){ return clamp(1.-s/max(l,.01),0.,1.); } float cyl(float s,float l){ return 1.-smoothstep(.95*l,1.05*l+.01,s); }
-void main(){ ivec2 f=ivec2(gl_FragCoord.xy); vec4 q=texelFetch(vel,f,0); float j=ign(gl_FragCoord.xy); ivec2 e=textureSize(vel,0)-1;
- if(q.w>1.5){ float L=length(q.xy); if(L<.5){ gl_FragColor=vec4(0.); return; } vec3 S=vec3(0.); float W=0.; for(int i=0;i<N;i++){ ivec2 p=clamp(f+ivec2(round(q.xy*((float(i)+j)/float(N)*2.-1.))),ivec2(0),e); if(texelFetch(vel,p,0).w<1.5) continue; S+=texelFetch(c,p,0).rgb; W+=1.; } gl_FragColor=W>0.?vec4(S/W,-smoothstep(.5,1.5,L)):vec4(0.); return; }
- vec4 T=texelFetch(tile,clamp((f+ivec2((vec2(ign(gl_FragCoord.xy+17.),ign(gl_FragCoord.yx+41.))-.5)*8.))/${TILE},ivec2(0),textureSize(tile,0)-1),0); float L=length(T.xy); if(L<.5){ gl_FragColor=vec4(0.); return; }
- vec2 vc=q.xy; float lc=length(vc),key=1.+clamp(floor(log2(max(q.z,1.))*1.5),0.,20.); vec3 S=vec3(0.);
+// No noise here: without temporal anti-aliasing it stays fixed to the screen, and a world sliding through a fixed pattern looks like hot air. Instead two
+// passes with even steps, the second one filling exactly the gaps of the first: 6 and 4 looks do the work of 24.
+const ALONG = /* glsl */`precision highp sampler2D; uniform sampler2D c,vel,tile; uniform vec2 px;
+// which way the streak runs here: a spot's own way, or that of something faster sweeping over it
+vec2 way(vec4 q,vec2 T){ return q.w<1.5&&(q.w>.5||dot(q.xy,q.xy)<.2*dot(T,T))?T:q.xy; }
+vec4 around(ivec2 f){ return texelFetch(tile,clamp(f/${TILE},ivec2(0),textureSize(tile,0)-1),0); }
+`;
+const GATHER = ALONG + /* glsl */`float cone(float s,float l){ return clamp(1.-s/max(l,.01),0.,1.); } float cyl(float s,float l){ return 1.-smoothstep(.95*l,1.05*l+.01,s); }
+void main(){ ivec2 f=ivec2(gl_FragCoord.xy); vec4 q=texelFetch(vel,f,0); ivec2 e=textureSize(vel,0)-1;
+ if(q.w>1.5){ float L=length(q.xy); if(L<.5){ gl_FragColor=vec4(0.); return; } vec3 S=vec3(0.); float W=0.; for(int i=0;i<N;i++){ ivec2 p=clamp(f+ivec2(round(q.xy*((float(i)+.5)/float(N)*2.-1.))),ivec2(0),e); if(texelFetch(vel,p,0).w<1.5) continue; S+=texelFetch(c,p,0).rgb; W+=1.; } gl_FragColor=W>0.?vec4(S/W,-smoothstep(.5,1.5,L)):vec4(0.); return; }
+ vec4 T=around(f); float L=length(T.xy); if(L<.5){ gl_FragColor=vec4(0.); return; }
+ vec2 d=way(q,T.xy); float lc=length(q.xy),key=1.+clamp(floor(log2(max(q.z,1.))*1.5),0.,20.); vec3 S=vec3(0.);
  // everything around moves alike and nothing of the own car is near: a plain average along the way, without looking at distances
- if(T.w<.5&&T.z>.7*L){ for(int i=0;i<N;i++) S+=texture2D(c,v+vc*((float(i)+j)/float(N)*2.-1.)*px).rgb; gl_FragColor=vec4(S/float(N),key+.96*smoothstep(.6,1.8,lc)); return; }
+ if(T.w<.5&&T.z>.7*L){ for(int i=0;i<N;i++) S+=texture2D(c,v+d*((float(i)+.5)/float(N)*2.-1.)*px).rgb; gl_FragColor=vec4(S/float(N),key+.96*smoothstep(.6,1.8,lc)); return; }
  bool fill=q.w>.5; float W=0.,spill=0.; if(!fill){ W=1.; S=texelFetch(c,f,0).rgb; }
- for(int i=0;i<N;i++){ vec2 d=(i&1)==1&&lc>.5?vc:T.xy,o=d*((float(i)+j)/float(N)*2.-1.); ivec2 p=clamp(f+ivec2(round(o)),ivec2(0),e); vec4 r=texelFetch(vel,p,0); if(r.w>.5) continue; float a=1.;
+ for(int i=0;i<N;i++){ vec2 o=d*((float(i)+.5)/float(N)*2.-1.),u=v+o*px; vec4 r=texelFetch(vel,clamp(f+ivec2(round(o)),ivec2(0),e),0); if(r.w>.5) continue; float a=1.;
   if(!fill){ float s=length(o),ls=length(r.xy),x=.1*min(q.z,r.z)+.2,fg=clamp(1.+(q.z-r.z)/x,0.,1.),bg=clamp(1.+(r.z-q.z)/x,0.,1.),sp=fg*cone(s,ls); a=sp+bg*cone(s,lc)+2.*cyl(s,min(ls,lc)); spill+=sp*(1.-bg); }
-  S+=texelFetch(c,p,0).rgb*a; W+=a; }
+  S+=texelFetch(c,clamp(f+ivec2(round(o)),ivec2(0),e),0).rgb*a; W+=a; }
  gl_FragColor=W<=0.?vec4(0.):fill?vec4(S/W,30.+.96*smoothstep(.6,1.8,L)):vec4(S/W,key+.96*max(smoothstep(.6,1.8,lc),clamp(spill*3./float(N),0.,1.))); }`;
+// c is now the result of the first pass
+const SMOOTH = ALONG + /* glsl */`void main(){ ivec2 f=ivec2(gl_FragCoord.xy); vec4 m=texelFetch(c,f,0); gl_FragColor=m; if(m.a==0.) return; vec4 T=around(f),q=texelFetch(vel,f,0); vec2 d=way(q,T.xy)*2./float(N); if(dot(d,d)<.8) return;
+ if(T.w<.5&&T.z>.7*length(T.xy)){ vec3 S=vec3(0.); for(int i=0;i<4;i++) S+=texture2D(c,v+d*(float(i)-1.5)*.25*px).rgb; gl_FragColor.rgb=S*.25; return; }
+ // at edges only among spots of the same kind and distance
+ vec3 S=m.rgb; float W=1.,k=floor(m.a); ivec2 e=textureSize(c,0)-1; for(int i=0;i<4;i++){ vec4 r=texelFetch(c,clamp(f+ivec2(round(d*(float(i)-1.5)*.4)),ivec2(0),e),0); if(r.a==0.||abs(floor(r.a)-k)>1.5) continue; S+=r.rgb; W+=1.; } gl_FragColor.rgb=S/W; }`;
 // for the last pass: the four nearest half-resolution spots, weighted by place and by whether they lie at the same distance
 export const PUTBACK = /* glsl */`uniform highp sampler2D mb,mt; uniform float mbk,keep;
 vec4 streaks(float a){ vec2 z=vec2(textureSize(mb,0)),g=v*z-.5; vec4 T=texelFetch(mt,clamp(ivec2(v*z)/${TILE},ivec2(0),textureSize(mt,0)-1),0); bool car=a<.5&&a>-128.&&keep>.5; float u=mod(-a,4096.)*.015625; bool mixed=a<=-128.&&(u>8.||a>-4096.); if(car?T.w<1.5:dot(T.xy,T.xy)<.25) return vec4(0.);
@@ -51,15 +61,15 @@ export class Motion {
   constructor(make) {
     // what can be tuned. MaxBlurRadius: longest reach to either side in pixels of a 1080 line picture. SampleCount: looks per spot. SpeedIntensity: overall
     // strength. ExcludePlayerCarMask: keep the own car and cockpit razor-sharp; off, they blur by their own small movement against the camera
-    this.MaxBlurRadius = 32; this.SampleCount = 8; this.SpeedIntensity = 1; this.ExcludePlayerCarMask = true;
+    this.MaxBlurRadius = 32; this.SampleCount = 6; this.SpeedIntensity = 1; this.ExcludePlayerCarMask = true;
     const V3 = () => new THREE.Vector3(), V4 = () => new THREE.Vector4(), list = (n, f) => Array.from({ length: n }, f); this.u = { M: { value: new THREE.Matrix3() }, T: { value: V3() }, obj: { value: list(8, V3) }, tv: { value: V4() }, tv_half: { value: new THREE.Vector2() }, vk: { value: V4() }, wc: { value: list(4, V4) }, wa: { value: list(4, V3) }, wn: { value: 0 }, keep: { value: 1 } };
-    const tile = a => { const m = make(TILES, { t: { value: null } }); m.defines = { ACROSS: a }; return m; }; this.h = tile('true'); this.v = tile('false'); this.n = make(AROUND, { t: { value: null } }); this.g = make(GATHER, { c: { value: null }, vel: { value: null }, tile: { value: null }, px: { value: new THREE.Vector2() } }); this.g.defines = { N: 8 };
-    this.prev = null; this.at = V3(); this.R = new Float64Array(9); this.tan = [1, 1]; this.cars = new Map(); this.reach = 0;
+    const tile = a => { const m = make(TILES, { t: { value: null } }); m.defines = { ACROSS: a }; return m; }; this.h = tile('true'); this.v = tile('false'); this.n = make(AROUND, { t: { value: null } }); this.g = make(GATHER, { c: { value: null }, vel: { value: null }, tile: { value: null }, px: { value: new THREE.Vector2() } }); this.g.defines = { N: 6 }; this.f = make(SMOOTH, { c: { value: null }, vel: { value: null }, tile: { value: null }, px: this.g.uniforms.px }); this.f.defines = { N: 6 };
+    this.stretch = 1; /* films with fewer pictures a second keep the shutter open longer, as cameras do */ this.prev = null; this.at = V3(); this.R = new Float64Array(9); this.tan = [1, 1]; this.cars = new Map(); this.reach = 0;
   }
-  size(w, h, o) { for (const k of ['a', 'b', 'c', 'out']) this[k]?.dispose(); const W = Math.ceil(w / TILE), H = Math.ceil(h / TILE), n = { ...o, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }; this.a = new THREE.WebGLRenderTarget(W, h, n); this.b = new THREE.WebGLRenderTarget(W, H, n); this.c = new THREE.WebGLRenderTarget(W, H, n); this.out = new THREE.WebGLRenderTarget(w, h, o); this.w = w; this.hh = h; }
-  dispose() { for (const k of ['a', 'b', 'c', 'out']) { this[k]?.dispose(); this[k] = null; } }
+  size(w, h, o) { for (const k of ['a', 'b', 'c', 'raw', 'out']) this[k]?.dispose(); const W = Math.ceil(w / TILE), H = Math.ceil(h / TILE), n = { ...o, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }; this.a = new THREE.WebGLRenderTarget(W, h, n); this.b = new THREE.WebGLRenderTarget(W, H, n); this.c = new THREE.WebGLRenderTarget(W, H, n); this.raw = new THREE.WebGLRenderTarget(w, h, o); this.out = new THREE.WebGLRenderTarget(w, h, o); this.w = w; this.hh = h; }
+  dispose() { for (const k of ['a', 'b', 'c', 'raw', 'out']) { this[k]?.dispose(); this[k] = null; } }
   // how long the shutter stays open, in seconds: nothing at walking pace, little in slow corners, the full streak on the straights
-  shutter(kmh) { return this.SpeedIntensity * (smooth(clamp((kmh - 30) / 190, 0, 1)) + .25 * clamp((kmh - 220) / 80, 0, 1)) / 95; }
+  shutter(kmh) { return this.SpeedIntensity * (smooth(clamp((kmh - 30) / 190, 0, 1)) + .25 * clamp((kmh - 220) / 80, 0, 1)) / 95 * this.stretch; }
   // once per picture, before it is finished. cam: the camera, dt: seconds since the last picture, car: the player's, others: rivals with their ids,
   // rim(i, out): centre of a wheel in the world, still: a camera on a tripod. lines: height of the picture in pixels
   track(cam, dt, car, others, rim, still, lines) {
@@ -78,6 +88,6 @@ export class Motion {
   }
   fit(lines) { const u = this.u; if (!this.out) return; u.tv_half.value.set(this.w * .5, this.hh * .5); this.reach = Math.min(TILE, this.MaxBlurRadius * lines / 1080 * .5); u.vk.value.x = this.w * .25 * (this.rate || 0); u.vk.value.y = this.hh * .25 * (this.rate || 0); u.vk.value.z = this.reach; this.on = this.reach >= .6 && ((this.open || 0) > 2e-5 || this.spin); }
   // vel: movement at half resolution, col: the half picture, already out of focus where it should be
-  run(pass, vel, col) { if (this.g.defines.N !== this.SampleCount) { this.g.defines.N = this.SampleCount; this.g.needsUpdate = true; } this.h.uniforms.t.value = vel; pass(this.h, this.a); this.v.uniforms.t.value = this.a.texture; pass(this.v, this.b); this.n.uniforms.t.value = this.b.texture; pass(this.n, this.c); const g = this.g.uniforms; g.c.value = col; g.vel.value = vel; g.tile.value = this.c.texture; g.px.value.set(1 / this.w, 1 / this.hh); pass(this.g, this.out); }
+  run(pass, vel, col) { if (this.g.defines.N !== this.SampleCount) for (const m of [this.g, this.f]) { m.defines.N = this.SampleCount; m.needsUpdate = true; } this.h.uniforms.t.value = vel; pass(this.h, this.a); this.v.uniforms.t.value = this.a.texture; pass(this.v, this.b); this.n.uniforms.t.value = this.b.texture; pass(this.n, this.c); const g = this.g.uniforms; g.c.value = col; g.vel.value = vel; g.tile.value = this.c.texture; g.px.value.set(1 / this.w, 1 / this.hh); pass(this.g, this.raw); const f = this.f.uniforms; f.c.value = this.raw.texture; f.vel.value = vel; f.tile.value = this.c.texture; pass(this.f, this.out); }
 }
 const V = new THREE.Vector3(), N = new Float64Array(9), TURN = .5;

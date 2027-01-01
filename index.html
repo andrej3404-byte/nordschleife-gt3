@@ -43,11 +43,11 @@
 <div id="pads" hidden>
   <div id="steerZone"></div>
   <div id="steerKnob"><svg viewBox="-74 -74 148 148" aria-hidden="true"><circle r="70" fill="#0f111599"/><path d="M-34-46Q0-58 34-46M-34 46Q0 56 34 46M-34-46Q-64-34-60 4-58 34-34 46M34-46Q64-34 60 4 58 34 34 46" fill="none" stroke="#fff" stroke-width="13" stroke-linecap="round"/><path d="M-54-6h24l9-13h42l9 13h24M-22-17-14 24h28l8-41" fill="#fff" fill-opacity=".9" stroke="#fff" stroke-width="5" stroke-linejoin="round"/><rect x="-14" y="-10" width="28" height="17" rx="3" fill="#0f1115"/><path d="M0-57v9" stroke="#e0142e" stroke-width="9"/></svg></div><span id="steerHint">Hold and slide to steer</span>
-  <div id="pedals"><div><button id="sDown" class="shift" aria-label="Gear down">−</button><div id="brake" class="pedal"><span>Brake</span></div></div><div><button id="sUp" class="shift" aria-label="Gear up">+</button><div id="gas" class="pedal"><span>Throttle</span></div></div></div>
+  <div id="pedals"><div id="more"><button id="bWipe">Wipers</button><button id="bLimit">60 km/h limiter</button><button id="bLights">Lights<br><small id="litN">Auto</small></button><button id="bBack">Look behind</button><button id="bHand">Handbrake</button></div><div><button id="sDown" class="shift" aria-label="Gear down">−</button><div id="brake" class="pedal"><span>Brake</span></div></div><div><button id="sUp" class="shift" aria-label="Gear up">+</button><div id="gas" class="pedal"><span>Throttle</span></div></div></div>
 </div>
 
 <main id="menu" hidden>
-  <header><div><h1>Nordschleife GT3 <small id="ver">v1.3.1</small></h1><p>20.8 km through the Eifel forest, laser-scanned bump by bump</p></div><span><button id="mRep" class="rep" hidden>Play replay</button><button id="bFull" class="ico" aria-pressed="false" aria-label="Full screen" hidden><svg class="i" aria-hidden="true"><use href="#i-full"/></svg></button><button id="bSet" class="ico" aria-label="Settings"><svg class="i" aria-hidden="true"><use href="#i-set"/></svg></button></span></header>
+  <header><div><h1>Nordschleife GT3 <small id="ver">v1.3.2</small></h1><p>20.8 km through the Eifel forest, laser-scanned bump by bump</p></div><span><button id="mRep" class="rep" hidden>Play replay</button><button id="bFull" class="ico" aria-pressed="false" aria-label="Full screen" hidden><svg class="i" aria-hidden="true"><use href="#i-full"/></svg></button><button id="bSet" class="ico" aria-label="Settings"><svg class="i" aria-hidden="true"><use href="#i-set"/></svg></button></span></header>
   <section id="deck">
     <div class="line">
       <div id="livery"><b id="carName"></b><div id="cars" aria-label="Car"></div></div>
@@ -100,9 +100,12 @@
   <div id="rpTop"><fieldset id="fShot"><legend class="sr">Camera</legend></fieldset><button id="rpExit">Close replay</button></div>
   <div id="rpBar">
     <div class="rpl"><button id="rpPlay" class="ico" aria-label="Play or pause"><svg class="i" aria-hidden="true"><use href="#i-pause"/></svg></button><b id="rpTime">0:00</b><div id="rpLine"><i id="rpPart"></i><input id="rpSeek" type="range" min="0" max="1" step=".001" value="0" aria-label="Position in the replay"></div><b id="rpLen">0:00</b><button id="rpRate" aria-label="Playback speed">1×</button></div>
-    <div class="rpl"><button id="rpIn">Video starts here</button><button id="rpOut">Video ends here</button><span id="rpSpan"></span><button id="rpFilm" class="main">Export 60 FPS video</button></div>
+    <div class="rpl"><button id="rpIn">Video starts here</button><button id="rpOut">Video ends here</button><span id="rpSpan"></span><button id="rpFilm" class="main">Export video</button></div>
   </div>
 </div>
+<div id="filmSet" class="sheet" hidden><div><h2>Export video</h2>
+  <div class="set"><b>Resolution</b><fieldset id="xRes"><legend class="sr">Resolution</legend></fieldset><b>Shape</b><fieldset id="xShape"><legend class="sr">Shape</legend></fieldset><b>FPS</b><fieldset id="xFps"><legend class="sr">FPS</legend></fieldset><b>Picture quality</b><fieldset id="xQ"><legend class="sr">Picture quality</legend></fieldset><b>Sound</b><fieldset id="xSnd"><legend class="sr">Sound quality</legend></fieldset></div>
+  <p id="xInfo" role="status"></p><div class="act"><button id="xGo" class="main">Start export</button><button id="xNo">Back</button></div></div></div>
 <div id="film" class="sheet" hidden><div><h2 id="fiHead">Making the video</h2><div class="bar"><i id="fiBar"></i></div><p id="fiText" role="status"></p><p id="fiNote"></p><div class="act"><button id="fiSave" class="main" hidden>Save video</button><button id="fiStop">Cancel</button></div></div></div>
 <div id="results" class="sheet" hidden><div><h2 id="rHead">Finished</h2><p id="rTime"></p><p id="rSub"></p><ol id="rList"></ol><div class="act"><button id="rAgain" class="main">Go again</button><button id="rRep" class="rep" hidden>Play replay</button><button id="rMenu">Garage</button></div></div></div>
 <div id="credits" class="sheet" hidden><div>
