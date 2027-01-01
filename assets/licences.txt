@@ -114,3 +114,19 @@ libavcodec and libavutil from FFmpeg, GNU Lesser General Public License 2.1 or l
 Compiled to WebAssembly for @mediabunny/aac-encoder 1.66.8, Copyright (c) 2026-present, Vanilagy and contributors,
 Mozilla Public License 2.0: https://mozilla.org/MPL/2.0/. Source code and build instructions: https://github.com/Vanilagy/mediabunny
 It is a file of its own and can be replaced by another build.
+
+----------------------------------------
+Material Design Icons by Pictogrammers (symbols on the driving buttons)
+https://pictogrammers.com/library/mdi/
+
+Licensed under the Apache License, Version 2.0, full text in assets/apache-2.0.txt. The symbols are used unchanged.
+
+----------------------------------------
+Birds and forest (assets/sound/calls.mp3 and leaves.mp3), cut, filtered and levelled here
+https://freesound.org/people/kvgarlic/sounds/156826/ (kvgarlic, CC0, by way of https://github.com/rafaelmardojai/blanket)
+https://opengameart.org/content/ambient-bird-sounds (isaiah658, CC0)
+https://opengameart.org/content/bird-chirping-sounds (syncopika, CC0)
+https://opengameart.org/content/crow-caw (zeroisnotnull, CC0)
+https://opengameart.org/content/crows-singing (IgnasD, CC0)
+https://opengameart.org/content/cc0-nature-rain-water-ambiences-11-long-field-recordings-%C2%B7-52-min (Autumn Forest Morasko, AustralWaves, CC0)
+https://github.com/remvze/moodist (woodpecker; the project names CC0 or the Pixabay Content License for its sounds)
