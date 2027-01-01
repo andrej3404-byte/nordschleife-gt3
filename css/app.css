@@ -141,3 +141,5 @@ svg.s{width:30px;height:30px;fill:currentColor;display:block}
 @media(max-width:700px){#pedals #more{display:none}}@media(max-width:560px){#pedals #bHand{width:92px}}
 /* while a film is made, the picture keeps the film's own shape */
 .filming #gl{object-fit:contain;background:#000}#xInfo{min-height:50px}#filmSet .set{grid-template-columns:132px minmax(0,1fr)}#filmSet fieldset span{padding:0 8px;font-size:17px}
+/* looking behind belongs to the chase view; the line with the frame rate never lies on other text */
+body:not(.chase) #bBack{display:none!important}body.rate #left{padding-top:26px}#gdNote{grid-column:2;margin:-2px 0 4px;font-size:15px;opacity:.75}
