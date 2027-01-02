@@ -1,0 +1,2 @@
+// puts the blocks of the outermost columns into one file each: an artifact may hold 512 files at most. Keep the list in step with EDGE in land.js
+import fs from'fs';const D='/home/user/nordschleife/assets/roam/';for(const c of['00','12','13']){const F=fs.readdirSync(D).filter(f=>f.startsWith(c+'_'));if(!F.length)continue;const o={};for(const f of F)o[f.slice(3,5)]=JSON.parse(fs.readFileSync(D+f));fs.writeFileSync(D+'c'+c+'.json',JSON.stringify(o));for(const f of F)fs.unlinkSync(D+f);console.log('c'+c,F.length,'blocks',fs.statSync(D+'c'+c+'.json').size>>10,'KB')}

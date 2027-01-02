@@ -107,7 +107,7 @@ export class Land {
   want(R = this.R) { const o = []; for (let i = 0; i < 14; i++) for (let j = 0; j < 12; j++) { const x = X0 + i * BS, z = Z0 + j * BS, a = Math.max(x - this.px, 0, this.px - x - BS), b = Math.max(z - this.pz, 0, this.pz - z - BS), d = Math.sqrt(a * a + b * b); if (d < R) o.push([d, i, j]); } return o.sort((a, b) => a[0] - b[0]); }
   async prefetch(x, z) { { const far = new Set(this.want.call({ px: x, pz: z, R: this.R }, this.R + 220).map(([, i, j]) => i + 32 * j)); for (const k of [...this.blocks.keys()]) if (!far.has(k)) this._drop(k); } this.px = x; this.pz = z; const W = this.W; await Promise.all([...this.want().map(([, i, j]) => this._load(i, j)), ...this.lapTiles().map(t => W._loadTile(t))]); while (W.queue.length) W.pump(1e9); this._cover(); this.casters = -1; this.wide.job = null; this.wide.at.set(1e9, 0, 0); const q = new THREE.Vector3(x, this.ground.y > 900 ? 0 : this.ground.y, z); this.wide.step(W, q, this, true); }
   async _load(i, j) {
-    const k = i + 32 * j; if (this.blocks.has(k) || this.busy.has(k)) return; this.busy.add(k); try { const C = await landPack(`roam/${nm(i, j)}.json`); if (!this.on) return; const B = { t: k, i, j, c: C.c, floor: C.floor, s: C.s, models: C.p && this.fleet.list(C.p, C.c), wood: C.t && this.W.flora.stand(C.t, X0 + i * BS, Z0 + j * BS, BS), G: new THREE.Group(), mats: {}, left: C.g.length, ready: false, land: true }; B.G.visible = false; this.blocks.set(k, B); this.W.scene.add(B.G); this.groups.push(B.G); for (const q of C.g) this.W.queue.push([B, C, q]); } finally { this.busy.delete(k); }
+    const k = i + 32 * j; if (this.blocks.has(k) || this.busy.has(k)) return; this.busy.add(k); try { const C = await landPack(EDGE.has(i) ? `roam/c${nm(i, j).replace('_', '.json#')}` : `roam/${nm(i, j)}.json`); if (!this.on) return; const B = { t: k, i, j, c: C.c, floor: C.floor, s: C.s, models: C.p && this.fleet.list(C.p, C.c), wood: C.t && this.W.flora.stand(C.t, X0 + i * BS, Z0 + j * BS, BS), G: new THREE.Group(), mats: {}, left: C.g.length, ready: false, land: true }; B.G.visible = false; this.blocks.set(k, B); this.W.scene.add(B.G); this.groups.push(B.G); for (const q of C.g) this.W.queue.push([B, C, q]); } finally { this.busy.delete(k); }
   }
   get casters_() { let n = 0; for (const B of this.blocks.values()) if (B.ready) n++; return n; }
   _drop(k) { this.sm?.clear(); const B = this.blocks.get(k); B.dead = true; this.W.scene.remove(B.G); for (const m of B.G.children) m.geometry.dispose(); this.blocks.delete(k); this.groups = this.groups.filter(g => g !== B.G); }
@@ -134,6 +134,8 @@ export class Land {
 import { MODEL } from './props.js';
 // Parked cars, benches, old street lamps: scanned or measured models, each drawn once for all places it stands at, in three degrees of detail.
 const RANGE = [7, 16, 36, 80, 170, 350], CAPS = [2, 5, 14, 40, 120, 260]; // metres up to which each of a car's six versions is used, and how many of it at most
+// blocks at the far ends of the map come as one file for each column
+const EDGE = new Set([0, 12, 13]);
 const SMALL = /lamp|bench|picnic|plant|palm|yucca|table/;
 class Fleet {
   constructor(W, C) {

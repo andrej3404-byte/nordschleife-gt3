@@ -40,6 +40,7 @@ No build step: the folder is the game. It runs from any web server, as a web app
 
 **Coordinates.** x east, z south, metres. Easting = 355107 + x, northing = 5580564 − z (EPSG:25832), y = altitude − 329.79.
 Region: x −7050 … 6774, z −6230 … 5546. Tiles of 512 m (27 × 23), blocks of 2 × 2 tiles in `assets/roam/XX_ZZ.json`.
+The outermost columns 00, 12 and 13 are one file each (`c00.json`; `EDGE` in `land.js`, `tools/roam/columns.mjs`), because an artifact holds 512 files at most (now 501).
 
 **Ground.** `Ground` in `land.js` answers the same questions as the lap (`track.js`), with s = x and d = z. `main.js` swaps one for the other (`onto()`).
 Where two roads cross above each other, the level nearest to the car's own height counts.
