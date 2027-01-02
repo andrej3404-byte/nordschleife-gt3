@@ -13,7 +13,7 @@ export const SPEC = {
   torque: [[0, 120], [1000, 300], [2000, 392], [3000, 452], [4000, 505], [5000, 548], [6000, 566], [6500, 564], [7000, 552], [7400, 532], [7800, 496], [8200, 430]],
   mu: [1.66, 1.70], loadSens: .105, Fz0: 3600, peakSlipA: .108, peakSlipK: .095, C: 1.47
 };
-const GRIP = [1, .95, .93, .58, .46], DRAG = [0, 0, 0, .16, .045], ROUGH = [0, 0, .001, .012, .014];
+const GRIP = [1, .95, .93, .58, .46, .68, .50], DRAG = [0, 0, 0, .16, .045, .010, .075], ROUGH = [0, 0, .001, .012, .014, .006, .016]; // road, kerb, paving, gravel trap, grass, farm track, field
 const G = 9.81, clamp = (v, a, b) => v < a ? a : v > b ? b : v;
 const BODY = [[.92, -.33, 2.2], [-.92, -.33, 2.2], [.92, -.33, -2.2], [-.92, -.33, -2.2], [.55, .76, .1], [-.55, .76, .1], [.5, .7, -1], [-.5, .7, -1], [.9, .3, 1.9], [-.9, .3, 1.9], [.9, .5, -2.1], [-.9, .5, -2.1]];
 const RPM = 60 / (2 * Math.PI);
@@ -193,7 +193,7 @@ export class Car {
 
   _walls(h) {
     const R = this.R, p = this.p, T = this.T, o = this._o; T.locate(p[0], p[2], this.s, o); this.s = o.s; this.d = o.d; this.lap.tx = o.tx; this.lap.tz = o.tz;
-    const wl = T.at(T.wallL, o.s), wr = T.at(T.wallR, o.s); if (o.d > -wl + 2.6 && o.d < wr - 2.6) return;
+    if (T.solid) return T.solid(this, h); const wl = T.at(T.wallL, o.s), wr = T.at(T.wallR, o.s); if (o.d > -wl + 2.6 && o.d < wr - 2.6) return;
     for (let k = 0; k < 4; k++) {
       const lx = k & 1 ? -1.0 : 1.0, lz = k & 2 ? -2.25 : 2.3, rx = R[0] * lx + R[2] * lz, rz = R[6] * lx + R[8] * lz; const c = T.locate(p[0] + rx, p[2] + rz, o.s + lz, this._c);
       const L = T.at(T.wallL, c.s), Q = T.at(T.wallR, c.s); let pen = 0, sg = 0; if (c.d < -L) { pen = -L - c.d; sg = 1; } else if (c.d > Q) { pen = c.d - Q; sg = -1; } if (!pen) continue;

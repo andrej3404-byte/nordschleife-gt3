@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { U, SUN } from './light.js';
 export class SunMap {
-  constructor(small) { this.w = small ? 2048 : 4096; this.h = small ? 1024 : 2048; const d = new THREE.DepthTexture(this.w, this.h, THREE.UnsignedShortType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; this.rt = new THREE.WebGLRenderTarget(this.w, this.h, { depthTexture: d, format: THREE.RedFormat, type: THREE.UnsignedByteType }); U.uSunT.value = d; }
+  constructor(small) { this.w = small ? 2048 : 4096; this.h = small ? 1024 : 2048; const d = new THREE.DepthTexture(this.w, this.h, THREE.UnsignedShortType); d.compareFunction = THREE.LessEqualCompare; d.minFilter = d.magFilter = THREE.LinearFilter; this.rt = new THREE.WebGLRenderTarget(this.w, this.h, { depthTexture: d, format: THREE.RedFormat, type: THREE.UnsignedByteType }); U.uSunT.value = U.uSunA.value = d; }
   render(r, W) {
     const c = this.cam = new THREE.OrthographicCamera(), S = new THREE.Scene(), v = new THREE.Vector3(); S.matrixWorldAutoUpdate = false;
     let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9; const o = {}; for (let s = 0; s < 20778; s += 50) { W.T.pos(s, 0, o); x0 = Math.min(x0, o.x); x1 = Math.max(x1, o.x); z0 = Math.min(z0, o.z); z1 = Math.max(z1, o.z); } const m = 900; x0 -= m; x1 += m; z0 -= m; z1 += m;

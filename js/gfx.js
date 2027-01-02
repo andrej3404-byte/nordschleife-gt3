@@ -1,7 +1,7 @@
 // The Graphics tab: every setting by hand. A change shows at once on the picture behind; the few that need textures or shaders
 // built again are marked and wait for one reload.
 const pc = v => Math.round(v * 100) + '%', m = v => Math.round(v) + ' m', OFF = v => v <= 0 ? 'Off' : pc(v);
-export const BASE = { dof: 1, dofF: 80, dofC: 1, mb: 1, mbR: 32, mbN: 6, mbCar: 1, heat: 1, bloom: 1, sharp: 1, haze: 1, lens: 1, bright: 1, sat: 1, con: 1, vig: 1, grain: 1, warm: 0, close: 28, sh: 2048, map: 4096, cab: 1, half: 0, fly: 560 };
+export const BASE = { dof: 1, dofF: 80, dofC: 1, mb: 1, mbR: 32, mbN: 6, mbCar: 1, heat: 1, bloom: 1, sharp: 1, haze: 1, lens: 1, bright: 1, sat: 1, con: 1, vig: 1, grain: 1, warm: 0, close: 28, sh: 2048, map: 4096, cab: 1, half: 0, fly: 560, lod: 1 };
 export const GFX = [
   ['Picture'],
   ['msaa', 'Smooth edges', { 0: 'Off', 2: '2×', 4: '4×' }],
@@ -13,6 +13,7 @@ export const GFX = [
   ['dofF', 'Sharp up to', [15, 300, 5], m],
   ['dofC', 'Cockpit blur', [0, 3, .1], OFF],
   ['World'],
+  ['lod', 'Level of detail (LOD)', [.5, 2.5, .05], pc],
   ['forest', 'Trees up to', [600, 3000, 100], m],
   ['trees', 'Number of trees', [.4, 1.6, .05], pc],
   ['close', 'Detailed trees up to', [12, 60, 1], m],

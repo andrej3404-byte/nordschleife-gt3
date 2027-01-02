@@ -1,0 +1,3 @@
+# closeups: cl.sh "name filter index angle dist" ...
+A=(); for q in "$@"; do set -- $q; A+=("$1 ${X:--2300} ${Z:--2600} 0 ${H:-1.55} ${F:-50} await L.prefetch(x,z);const B=[...L.blocks.values()].flatMap(b=>b.models||[]).filter(m=>m.n==='$2').sort((a,b)=>Math.hypot(a.x-x,a.z-z)-Math.hypot(b.x-x,b.z-z));const m=B[$3];x=m.x+Math.sin(m.h+$4)*$5;z=m.z+Math.cos(m.h+$4)*$5;r=m.h+$4+Math.PI;"); done
+SECS=${SECS:-100} ./rv.sh "${A[@]}"

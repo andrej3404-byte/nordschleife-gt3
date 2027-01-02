@@ -1,6 +1,6 @@
 // The circuit and everything around it: streamed tiles, far view, terrain, forest, sky.
 import * as THREE from 'three';
-import { SUN, U, NT, LIGHT, KEEP } from './light.js';
+import { SUN, U, NT, LIGHT, KEEP, LEAF } from './light.js';
 import { Flora } from './flora.js';
 import { frames } from './signs.js';
 import { b64, block, blocks } from './unpack.js';
@@ -26,7 +26,11 @@ const TURF = `uniform sampler2D uPatch; vec3 turf(vec2 p,float e,float u,float s
 // cloud shadows are hundreds of metres wide, so near geometry works them out per corner
 const CLOUDV = 'varying float vCl; uniform vec4 uCloud;' + LIGHT.match(/float h21[\s\S]*?float cloudShade.*/)[0];
 const VERT = /* glsl */`
-attribute uvec4 a0,a1; varying vec3 vP,vN; varying vec2 vUv,vSD; varying vec4 vC;
+attribute uvec4 a0,a1; varying vec3 vP,vN;
+#ifdef INST
+attribute vec4 iA,iB; uniform vec3 uPal[14];
+#endif
+ varying vec2 vUv,vSD; varying vec4 vC;
 #ifdef LAWN
 varying vec4 vEd; varying float vShd; uniform sampler2D uLine; uniform float uLen;
 #endif
@@ -35,11 +39,19 @@ ${CLOUDV}
 #endif
 void main(){ ivec4 k=ivec4(a0.w<<24,a0.w<<16,a0.w<<8,0)>>24; ivec2 q=ivec2(a1.z<<16,a1.z)>>16; vec4 tone=vec4((uvec4(a1.w)>>uvec4(0u,8u,16u,24u))&255u)/255.;
  vec4 w=modelMatrix*vec4(uintBitsToFloat(a0.xyz),1.); vP=w.xyz; vN=max(vec3(k.xyz)/127.,-1.); vUv=uintBitsToFloat(a1.xy); vSD=vec2(q)/vec2(32.,256.); vC=vec4(tone.rgb*tone.rgb,tone.a);
+#ifdef INST
+ { vec3 l=uintBitsToFloat(a0.xyz),U=normalize(vec3(iB.x,1.,iB.y)),F=vec3(sin(iA.w),0.,cos(iA.w)); F=normalize(F-U*dot(F,U)); vec3 X=cross(U,F); w=vec4(iA.xyz+X*l.x+U*l.y+F*l.z,1.); vP=w.xyz; vN=X*vN.x+U*vN.y+F*vN.z; if(vSD.x>.5) vC.rgb=uPal[int(iB.z+.5)]; }
+#endif
 #ifndef PHOTO
  vCl=cloudShade(w.xz);
 #endif
 #ifdef LAWN
- { float o=abs(vSD.y); vec4 a=textureLod(uLine,vec2(vSD.x/uLen,.75),0.); bool l=vSD.y<0.; vEd=vec4(o-a.x,(l?a.y:a.z)-o,vec2(cos(a.w),sin(a.w))*(l?-1.:1.)); vShd=1.-vC.a; }
+ {
+#ifdef LAND
+  vEd=vec4(vSD.x,9.,0.,0.); vShd=1.-vC.a; }
+#else
+  float o=abs(vSD.y); vec4 a=textureLod(uLine,vec2(vSD.x/uLen,.75),0.); bool l=vSD.y<0.; vEd=vec4(o-a.x,(l?a.y:a.z)-o,vec2(cos(a.w),sin(a.w))*(l?-1.:1.)); vShd=1.-vC.a; }
+#endif
 #endif
  gl_Position=projectionMatrix*viewMatrix*w; }`;
 const FRAG = /* glsl */`
@@ -56,6 +68,9 @@ varying vec3 vP,vN; varying vec2 vUv,vSD; varying vec4 vC; uniform sampler2D uMa
 uniform highp sampler2DShadow uCarSh; uniform sampler2D uCarAO; uniform mat4 uCarShM; uniform vec4 uCars[6]; uniform float uCarN; uniform float uCarY[6]; uniform vec2 uShK;
 #endif
  uniform sampler2D uNoise; uniform float uRV;
+#ifdef LAND
+uniform sampler2D uAtlas; const vec4 ORG=vec4(-7050.,-6230.,13824.,11776.);
+#endif
 // smooth noise from a small tiling sheet: one look-up instead of four hashes, and it filters itself in the distance
 #define ns(p) texture2D(uNoise,(p)*.015625).r
 #ifdef LAWN
@@ -87,6 +102,10 @@ void main(){
 #ifdef UPRIGHT
   { vec3 an=abs(N); if(an.y<UPRIGHT){ sB=vec3(0.,1.,0.); if(an.x>an.z){ sq=vec2(vP.z,-vP.y); sT=vec3(0.,0.,1.); } else sq=vec2(vP.x,-vP.y); } }
 #endif
+#ifdef WALL
+  // walls and roofs carry their own measure in metres along and up
+  { sq=vec2(vUv.x,-vUv.y); vec3 a=dFdx(vP),b=dFdy(vP),c=cross(b,N),d=cross(N,a); vec2 e=dFdx(sq),f=dFdy(sq); sT=c*e.x+d*f.x; sB=-(c*e.y+d*f.y); float m=1./sqrt(max(max(dot(sT,sT),dot(sB,sB)),1e-20)); sT*=m; sB*=m; }
+#endif
   sq/=uNTile;
   vec4 alb=vec4(uTint,1.)*vec4(vC.rgb,1.);
 #ifdef MAP
@@ -114,15 +133,51 @@ void main(){
    if(dist<16.){ float hx=dFdx(turfO),hy=dFdy(turfO); vec3 a=cross(pY,N),b=cross(N,pX); float d=dot(pX,a); turfN=-sign(d)*(hx*a+hy*b)/max(abs(d),1e-7)*.011*(1.-dist/16.); turfN*=min(1.,.9/(length(turfN)+1e-5)); }
    float lum=dot(vC.rgb,vec3(.35,.5,.15)); alb.rgb*=clamp(.70+lum*1.05,.75,1.35); }
 #endif
+#ifdef LAND
+  vec3 mc=texture2D(uAtlas,(vP.xz-ORG.xy)/ORG.zw).rgb; float mf=smoothstep(30.,230.,dist);
+#ifdef LAWN
+  alb.rgb*=clamp(dot(mc,vec3(3.,6.,1.)),.74,1.35); alb.rgb=mix(alb.rgb,mc,mf*.9);
+#elif defined(NATURE)
+  alb.rgb=mix(alb.rgb*clamp(dot(mc,vec3(.3,.6,.1))/dot(uMean,vec3(.3,.6,.1)),.7,1.4),mc,mf);
+#elif defined(RING)
+  alb.rgb*=(.80+.40*ns(vP.xz*.045))*(.80+.40*ns(vP.zx*.011));
+#elif defined(FARLAND)
+  alb.rgb=mc*(.80+.40*ns(vP.xz*.045))*(.86+.28*ns(vP.zx*.21));
+#endif
+#ifdef LANE
+  if(vSD.x>1.5){ float m=1.35-vSD.y,g=ns(vP.xz*1.3)*.6+ns(vP.zx*3.1)*.4,e=clamp(smoothstep(.62,.30,m+g*.35)+smoothstep(1.02,1.35,m+g*.25),0.,1.); alb.rgb=mix(alb.rgb,vec3(.095,.115,.032)*(.7+.6*g),e*.92); }
+#endif
+#endif
 #ifdef GROUND
   { vec3 d=texture2D(uDet,vP.xz/uTile).rgb/uMean; vec3 d2=texture2D(uDet,vP.zx/(uTile*5.7)+.31).rgb/uMean; float f=exp(-dist/90.); float g=ns(vP.xz*.09)*.6+ns(vP.xz*.55)*.4; alb.rgb*=mix(vec3(1.),d,.2+.6*f)*mix(vec3(1.),d2,.3)*mix(vec3(.80,.86,.78),vec3(1.12,1.08,1.06),g); }
 #endif
   float rough=uRough; float ao=1.;
+#ifdef OPEN
+  // A window, door or shop front is one flat piece. Where the line of sight meets the sides of the opening, the frame set back in the wall, or the room
+  // behind the glass is worked out here, so it has true depth from every angle and throws its own shadow on itself.
+  float pane=0.,shut=1.,lampl=0.; { float ty=floor(vUv.x*.5),e=floor(vUv.y*.5); vec2 q=clamp(vec2(vUv.x-2.*ty,vUv.y-2.*e)-.5,0.,1.),sz=vSD; /* half a unit of room on every side: a pixel on the very edge reads a little past it */ float room=floor(ty/16.); ty-=room*16.; vec3 U=normalize(vec3(0.,1.,0.)-N*N.y),R=cross(U,N); float Dp=e<.5?.15:e<1.5?.11:e<2.5?.07:0.; vec3 L=vec3(dot(V,R),dot(V,U),max(dot(V,N),.04)); vec2 p=q*sz,sl=vec2(-L.x,L.y)/L.z,b=p+sl*Dp; vec2 gx=dFdx(q)*.25,gy=dFdy(q)*.25; float near2=1.-smoothstep(40.,90.,dist); b=mix(p,b,near2);
+   vec3 sn=vec3(dot(uSun,R),dot(uSun,U),dot(uSun,N)); vec3 N0=N;
+   if(b.x>=0.&&b.y>=0.&&b.x<=sz.x&&b.y<=sz.y){ vec2 at=(vec2(mod(ty,4.),floor(ty*.25))+clamp(b/sz,.006,.994))*.25; vec4 f=textureGrad(uMap,at,gx,gy),g=textureGrad(uNR,at,gx,gy); pane=f.a; vec2 n=(g.xy-.5)*2.; N=normalize(N0*sqrt(max(.05,1.-dot(n,n)))+R*n.x+U*n.y); rough=g.b; ao=g.a; alb.rgb=f.rgb; if(ty>10.5&&ty<11.5&&e>2.5) alb.rgb=f.rgb*vC.rgb*9.;
+     if(pane>.02){ vec2 c=clamp((b+sl*(room>7.5?.55:.22))/sz,.01,.99); vec3 i=textureGrad(uDet,(vec2(mod(room,4.),floor(room*.25))+c)*.25,gx,gy).rgb; lampl=pane*(room>7.5?1.:.35); alb.rgb=mix(alb.rgb,i,pane); N=normalize(mix(N,N0+(vec3(h21(floor(vP.xz*.7)+ty),0.,h21(floor(vP.zx*.7)))-.5)*.02,pane)); rough=mix(rough,.04,pane); }
+     if(sn.z>.02&&Dp>0.){ vec2 h=b+vec2(sn.x,-sn.y)/sn.z*Dp,k=smoothstep(vec2(-.02),vec2(.02),h)*smoothstep(vec2(-.02),vec2(.02),sz-h); shut=mix(1.,k.x*k.y,near2); } vec2 m=min(b,sz-b); ao*=mix(1.,mix(.55,1.,smoothstep(0.,.16,min(m.x,m.y))),step(.001,Dp)); }
+   else { vec2 d=vec2(sl.x>0.?(sz.x-p.x)/sl.x:-p.x/min(sl.x,-1e-4),sl.y>0.?(sz.y-p.y)/sl.y:-p.y/min(sl.y,-1e-4)); float t=min(d.x,d.y); N=d.x<d.y?(sl.x>0.?-R:R):(sl.y>0.?U:-U); alb.rgb=vC.rgb*.8; rough=.9; ao=mix(1.,.5,t/max(Dp,.01)); shut=sn.z>.02?step(.0,dot(N,uSun))*step(t,Dp):0.; } }
+#endif
 #ifdef LAWN
   // blades and bare soil take the rain differently: soil goes dark and shiny, blades hardly change
   rough=turfR; ao=turfO; N=normalize(N+turfN); float green=clamp((alb.g-alb.r)*2.6/(alb.g+.004),0.,1.),soil=1.-green; alb.rgb*=1.-uWet*mix(.20,.58,soil); rough=mix(rough,max(.24,rough*.42),uWet*(.30+.70*soil)*(.55+.45*ao));
 #endif
-  float glass=0.;
+  float glass=0.,met=uMetal,coat=0.;
+#ifdef AUTO
+  // car paint under clear lacquer, chrome, rubber, lamps: every corner of the model knows what it is made of
+  rough=vUv.x; met=vUv.y; { float pt=step(.5,vSD.x); coat=pt; rough*=mix(1.,.62,pt); float fl=h21(floor(vP.xz*420.)+floor(vP.y*420.)); alb.rgb*=mix(1.,.86+.28*fl,pt*(1.-smoothstep(2.5,7.,dist))); float lum=dot(vC.rgb,vec3(.33)); glass=(1.-step(.07,rough))*(1.-step(.1,lum)); float du=smoothstep(.55,.05,vSD.y); } alb.rgb=mix(alb.rgb,vec3(.13,.12,.10),.10*smoothstep(.2,.9,ns(vP.xz*.9+vP.y*2.)));
+#endif
+#ifdef OPEN
+  glass=pane;
+#endif
+#ifdef WALL
+  // rain streaks from above, splashed soil at the foot, shade under the eaves
+  { float st=ns(vec2(vUv.x*1.9,vUv.y*.13))*.65+ns(vec2(vUv.x*6.3,vUv.y*.27+3.))*.35,bl=ns(vUv*.35+vP.xz*.02); alb.rgb*=(.84+.30*bl)*mix(1.,.74+.40*st,.55); alb.rgb*=mix(vec3(.60,.55,.47),vec3(1.),smoothstep(0.,.75,vSD.x+st*.55-.16)); ao*=mix(.58,1.,smoothstep(-.05,1.5,vSD.x))*mix(.52,1.,smoothstep(-.1,.95,vSD.y)); }
+#endif
 #ifdef FACADE
   // a building: relief, gloss and shade of the scanned parts; window panes are the parts smoother than anything else
   { vec4 f=texture2D(uNR,vUv); glass=1.-smoothstep(.08,.16,f.b); sT=normalize(vec3(N.z,0.,-N.x)+1e-4); sB=cross(N,sT); vec2 n=(f.xy-.5)*2.; vec2 c=floor(vUv*vec2(8.,4.)); n+=(vec2(h21(c),h21(c+7.3))-.5)*.05*glass; N=normalize(N+(sT*n.x+sB*n.y)*uBump); rough=mix(f.b,.06,glass); ao*=f.a*mix(.62,1.,smoothstep(0.,2.2,vSD.x)); alb.rgb*=mix(.80+.28*ns(vec2(vP.x+vP.z,vP.y*.35)*.55),1.,glass)*mix(vec3(.80,.77,.72),vec3(1.),smoothstep(0.,1.4,vSD.x+ns(vP.xz*.9)*.7)); alb.rgb*=mix(1.,.45,glass);
@@ -159,6 +214,14 @@ void main(){
   { float o=abs(vSD.y-ln.x); float w=exp(-o*o/(1.5*1.5)); float two=exp(-(o-.78)*(o-.78)/.07); float br=fineK>0.&&w>.05?mix(.5,ns(vec2(vSD.y*9.,vSD.x*.18)),fineK):.5; float wear=(.30*w+.16*two*w*1.3)*(.55+.45*br)*(.6+.9*ln.y);
     float patch_=ns(vec2(vSD.x*.045,vSD.y*.35)); float fine=fineK>0.&&uWet<.5?mix(.5,ns(vP.xz*2.3),fineK*(1.-2.*uWet)):.5; alb.rgb*=(1.-wear)*(.88+.2*patch_)*(.94+.12*fine); rough-=wear*.38; }
 #endif
+#ifdef SOFT
+  // where something stands on the ground less sky reaches it
+  alb=vec4(0.,0.,0.,vC.r*.78*(1.-vUv.y)*(1.-vUv.y)*(1.-smoothstep(90.,160.,dist))); rough=1.;
+#endif
+#ifdef TARRED
+  // a public road: lanes polished by wheels, patched here and there, grit and soil gathering at its edges
+  { float a=abs(vSD.y),k=vSD.x*(1.-smoothstep(70.,140.,dist)),w=exp(-(a-.85)*(a-.85)*9.)+exp(-(a-2.3)*(a-2.3)*9.),n=ns(vP.xz*.11)*.6+ns(vP.zx*.37)*.4,c=smoothstep(.60,.64,ns(vP.xz*.065+9.)),h=ns(vP.xz*2.3); alb.rgb*=(1.-.085*w*k)*(.86+.26*n)*(1.-.13*c)*(.95+.10*h); rough-=.07*w*k; }
+#endif
 #ifdef GLINT
   rough*=.9+.25*ns(vP.xz*3.+vP.y*4.);
 #endif
@@ -179,8 +242,15 @@ void main(){
   sun*=vCl;
 #endif
 #ifdef SUNMAP
-  if(near_<1.&&uDull<.98){ vec3 g=normalize(vN); vec3 q=vP+g*1.6+uSun*(1.4+2.2*(1.-max(dot(g,uSun),0.))); sun*=mix(dist>260.?sunTap(q):sunFar(q),1.,near_); }
+  if(near_<1.&&uDull<.98){ vec3 g=normalize(vN); vec3 q=vP+g*1.6+uSun*(1.4+2.2*(1.-max(dot(g,uSun),0.))); sun*=mix(dist>260.?sunTap(q):sunFar(q),1.,near_);
+#ifdef LAND
+    { float fa=sun; sun=sunA(vP+g*(.10+.10*(1.-max(dot(g,uSun),0.))),fa); }
+#endif
+  }
   if(uDull<.98&&dist>25.){ float j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))); gLit=mix(1.,.5*(sunTap(mix(uCam,vP,(.05+j)*.48))+sunTap(mix(uCam,vP,(1.05+j)*.48))),smoothstep(25.,120.,dist)); }
+#endif
+#ifdef OPEN
+  sun*=shut;
 #endif
   float film=0.,pud=0.;
   float nl=max(dot(N,uSun),0.); vec3 H=normalize(V+uSun); float nh=max(dot(N,H),0.),nv=max(dot(N,V),.03),vh=max(dot(V,H),0.);
@@ -194,19 +264,23 @@ void main(){
    { float o=vSD.y-ln.x; line=uPud.z>.001?exp(-o*o/2.4):0.; }
 #endif
    film=clamp(uWet*1.25-line*uPud.z-.25*n*(1.-uWet),0.,1.); pud=smoothstep(uPud.x,uPud.x+.22,p+n*.42)*film*max(0.,vN.y);
-   alb.rgb*=mix(1.,.46,film*(1.-uMetal)); rough=mix(rough,mix(.30,.03,pud),film); vec3 up=normalize(vN); N=normalize(mix(N,up,film*.55+pud*.45)); if(uRain>.02&&dist<26.&&RINGS+pud>.03){ vec2 r=rings(vP.xz*5.5,uTime)*uRain*(1.-dist/26.); N=normalize(N+vec3(r.x,0.,r.y)*(RINGS+.30*pud)); } nv=max(dot(N,V),.03); nl=max(dot(N,uSun),0.); H=normalize(V+uSun); nh=max(dot(N,H),0.); }
+   alb.rgb*=mix(1.,.46,film*(1.-met)); rough=mix(rough,mix(.30,.03,pud),film); vec3 up=normalize(vN); N=normalize(mix(N,up,film*.55+pud*.45)); if(uRain>.02&&dist<26.&&RINGS+pud>.03){ vec2 r=rings(vP.xz*5.5,uTime)*uRain*(1.-dist/26.); N=normalize(N+vec3(r.x,0.,r.y)*(RINGS+.30*pud)); } nv=max(dot(N,V),.03); nl=max(dot(N,uSun),0.); H=normalize(V+uSun); nh=max(dot(N,H),0.); }
 #endif
   float mic=clamp(nl*1.15+2.*ao*ao-.92,0.,1.); ao*=foot; sun*=mix(1.,foot,.6); float dull=dullOf(sun*nl*3.),hid=hidden(ao*roof,dull);
   float a=rough*rough,a2=a*a,dn=nh*nh*(a2-1.)+1.; float k=(rough+1.)*(rough+1.)*.125; float D=a2/(3.14159*dn*dn); float G=1./(4.*(nl*(1.-k)+k)*(nv*(1.-k)+k));
-  vec3 f0=mix(mix(vec3(.04),vec3(.12),glass),alb.rgb,uMetal); float vh2=(1.-vh)*(1.-vh),nv2=(1.-nv)*(1.-nv),nv5=nv2*nv2*(1.-nv); vec3 F=f0+(1.-f0)*vh2*vh2*(1.-vh);
-  vec3 dif=alb.rgb*(1.-uMetal)*.3183; vec3 occ=vec3(mix(.42,1.,max(sun,1.-roof))*hid);
-  vec3 col=dif*(uSunCol*nl*sun*mic+ambient(N)*occ*3.14159*.62)+min(D*G*nl,8.)*F*uSunCol*sun*mic;
+  vec3 f0=mix(mix(vec3(.04),vec3(.12),glass),alb.rgb,met); float vh2=(1.-vh)*(1.-vh),nv2=(1.-nv)*(1.-nv),nv5=nv2*nv2*(1.-nv); vec3 F=f0+(1.-f0)*vh2*vh2*(1.-vh);
+  vec3 dif=alb.rgb*(1.-met)*.3183; vec3 occ=vec3(mix(.42,1.,max(sun,1.-roof))*hid);
+  float top=8.;
+#ifdef OPEN
+  top=mix(8.,.25,pane*smoothstep(20.,80.,dist)); // a pane is never quite flat: from afar its glint is spread thin
+#endif
+  vec3 col=dif*(uSunCol*nl*sun*mic+ambient(N)*occ*3.14159*.62)+min(D*G*nl,top)*F*uSunCol*sun*mic;
 #ifdef LAWN
   { float gz=1.-nv,side=1.+.75*gz*green,op=min(1.,hid*.80*(1.+.35*gz*green)); col=alb.rgb*.3183*(uSunCol*sun*mic*side*(nl*mix(.88,.74,green)+green*.12*vec3(1.05,1.12,.42))+(uSky*(.35+.65*op)+uGnd*.35)*3.14159*.75*(op*.92+.08)*mix(1.,mix(.50,1.,max(sun,1.-roof)),mix(.6,1.,uDull)))+min(D*G*nl,4.)*F*uSunCol*sun*mic*(.25+.75*soil); }
 #endif
   { vec3 R=reflect(-V,N); vec3 Fe=f0+(max(vec3(1.-rough),f0)-f0)*nv5; float gl=1.-rough*.72; vec3 env=skyRef(R)*occ;
-#ifdef FACADE
-   if(glass>.01){ float up=smoothstep(-.02,.16,R.y+.10*(ns(vec2(atan(R.x,R.z)*22.,3.))-.5)); env=mix(env,mix(vec3(.035,.045,.03)*(uSky+uSunCol*.25),skyRef(vec3(R.x,max(R.y,.02),R.z))*1.05,up)*mix(.75,1.,sun),glass); }
+#if defined(FACADE)||defined(OPEN)||defined(AUTO)
+   glass=max(glass,coat); if(glass>.01){ float up=smoothstep(-.02,.16,R.y+.10*(ns(vec2(atan(R.x,R.z)*22.,3.))-.5)); env=mix(env,mix(vec3(.035,.045,.03)*(uSky+uSunCol*.25),skyRef(vec3(R.x,max(R.y,.02),R.z))*1.05,up)*mix(.75,1.,sun),glass); }
 #endif
 
 #ifdef WETTABLE
@@ -215,25 +289,50 @@ void main(){
 #ifdef LAWN
    Fe*=mix(.14,.55,soil)*mix(1.,1.25,uWet*soil);
 #endif
+#ifdef OPEN
+   env=min(env,mix(vec3(9.),vec3(.8),smoothstep(12.,60.,dist)));
+#endif
    col+=env*Fe*gl*gl*smoothstep(-.25,.15,R.y); }
+#ifdef OPEN
+  col+=alb.rgb*lampl*(.10+.16*uDull); // lamps inside
+#endif
 #ifndef PHOTO
   // our headlights, once the weather turns dark
   if(uHeadP.w>0.){ vec3 l=uHeadP.xyz-vP; float d2=dot(l,l); if(d2<4900.){ l*=inversesqrt(d2); float c=dot(-l,uHeadD); float b=smoothstep(.86,.992,c)*smoothstep(4900.,900.,d2)*uHeadP.w/(1.+d2*.006); vec3 hh=normalize(l+V); col+=vec3(1.,.95,.84)*b*(dif*(max(dot(N,l),0.)+.12)*3.+f0*pow(max(dot(N,hh),0.),24.)*1.6); } }
 #endif
+#ifdef LEAFY
+  float lf=clamp((alb.a-.42)/max(fwidth(alb.a),.05)+.5,0.,1.)*smoothstep(0.,.5,1.-vSD.y*0.); if(lf<.06) discard;
+#endif
   gl_FragColor=vec4(max(fog(col,vP),0.), /* light can come out below zero at the very edge of a triangle; any blur would spread that into a stain */
 #ifdef BLEND
   alb.a*uAlpha
+#elif defined(LEAFY)
+  lf>.99?NEARNESS:lf
 #else
   NEARNESS
 #endif
   );
 }`;
 
+// what people really buy: silver, greys, black, white, dark blue, a few reds and the odd bright one
+const PALETTE = [[.42, .43, .44], [.20, .205, .21], [.075, .078, .083], [.018, .018, .019], [.010, .010, .011], [.66, .66, .64], [.72, .72, .71], [.018, .032, .085], [.030, .065, .16], [.24, .012, .014], [.11, .010, .014], [.055, .075, .060], [.50, .27, .02], [.16, .13, .10]].map(c => new THREE.Vector3(...c));
 const DEF = { rough: .9, tint: [1, 1, 1] };
 const MATS = {
   road_asphalt: { map: 'asphalt', nr: 'p_asphalt', scan: 1, twice: 1, nt: 3, bump: 2.6, rv: 1.3, rough: .78, tint: [1.12, 1.13, 1.16], road: 1, track: 1, car: 1, wet: 1 }, runoff_asphalt: { map: 'asphalt', nr: 'p_asphalt', scan: 1, twice: 1, nt: 3, bump: 2.6, rv: 1.3, rough: .9, track: 1, car: 1, wet: 1 },
   road_concrete: { map: 'slab3', nr: 'p_concrete', nt: 2.2, bump: 1.6, rv: .8, rough: .8, track: 1, car: 1, wet: 1, road: 1 }, road_brick: { map: 'strips', nr: 'p_concrete', nt: 1.4, bump: 2, rv: .8, rough: .85, track: 1, car: 1, wet: 1 }, road_line_paint: { map: 'paint', nr: 'p_paint', paint: 1, nt: 1.6, bump: 2.2, rv: 1.2, rough: .55, track: 1, car: 1, off: -2, tint: [.86, .86, .84], wet: 1 },
   kerb_paint: { map: 'kerb3', nr: 'p_paint', paint: 1, nt: 1.5, bump: 2.4, rv: 1.4, rough: .62, track: 1, car: 1, wet: 1 }, kerb_concrete: { map: 'c_concrete', tint: [2.05, 2.15, 2.4], nr: 'p_concrete', scan: 1, nt: 1.8, bump: 2, rv: .8, rough: .9, track: 1, car: 1, wet: 1 }, kerb_rows: { map: 'strips', nr: 'p_concrete', nt: 1.4, bump: 2, rv: .8, rough: .9, track: 1, car: 1, wet: 1 },
+  // the country around the circuit, see land.js
+  l_asph: { map: 'asphalt', nr: 'p_asphalt', scan: 1, twice: 1, nt: 3, bump: 2.6, rv: 1.3, rough: .84, tint: [1.34, 1.34, 1.36], land: 1, tar: 1, car: 1, wet: 1 }, l_slab: { map: 'l_slab', nr: 'l_slab_n', scan: 1, nt: 2.3, bump: 1.6, tint: [1.08, 1.08, 1.1], rv: .8, rough: .86, land: 1, car: 1, wet: 1 }, l_court: { map: 'l_court', nr: 'l_court_n', scan: 1, nt: 2.1, bump: 2.2, rv: .8, rough: .88, land: 1, car: 1, wet: 1 }, l_cobble: { map: 'l_cobble', nr: 'l_cobble_n', scan: 1, nt: 1.5, bump: 2.6, rv: .8, rough: .8, land: 1, car: 1, wet: 1 },
+  l_kerb: { map: 'c_concrete', tint: [2.2, 2.3, 2.5], nr: 'p_concrete', scan: 1, nt: 1.1, bump: 2, rv: .8, rough: .9, land: 1, car: 1, wet: 1 }, l_track: { map: 'l_track', nr: 'l_track_n', scan: 1, twice: 1, nt: 2.6, bump: 2, rv: .8, rough: .95, land: 1, lane: 1, car: 1 }, l_grass: { lawn: 1, rough: .95, land: 1, car: 1 }, l_forest: { det: 'forest', tile: 2.6, nr: 'p_forest', nt: 2.6, bump: 2, rv: .8, mean: [.0743, .0635, .0301], tint: [.098, .086, .046], rough: .97, land: 1, nature: [.034, .050, .016] },
+  l_soil: { map: 'l_soil', nr: 'l_soil_n', scan: 1, nt: 3, bump: 2.6, rv: .8, rough: .97, land: 1, nature: [.110, .077, .050], car: 1 }, l_stub: { map: 'l_stub', nr: 'l_stub_n', scan: 1, nt: 2.6, bump: 2.2, rv: .8, rough: .95, land: 1, nature: [.26, .205, .105], car: 1 }, l_water: { rough: .05, tint: [.020, .028, .024], land: 1 }, l_far: { rough: .97, land: 1, far: 1 }, l_ring: { map: 'l_ring', rough: .97, land: 1, ring: 1 }, l_line: { map: 'paint', nr: 'p_paint', paint: 1, nt: 1.6, bump: 2.2, rv: 1.2, rough: .55, land: 1, car: 1, off: -2, tint: [.80, .80, .78], wet: 1 },
+  // houses, built in town.js
+  w_plaster: { map: 'b_plaster', nr: 'b_plaster_n', scan: 1, wall: 1, nt: 2.4, bump: 1.5, rv: .6, rough: .92, tint: [2, 2, 2], land: 1 }, w_stone: { map: 'w_stone', nr: 'w_stone_n', scan: 1, wall: 1, nt: 1.9, bump: 2.6, rv: .8, rough: .92, land: 1 }, w_wood: { map: 'w_wood', nr: 'w_wood_n', scan: 1, wall: 1, nt: 1.5, bump: 2, rv: .8, rough: .85, land: 1 }, w_slate: { map: 'r_slate', nr: 'r_slate_n', scan: 1, wall: 1, nt: 1.7, bump: 2.2, rv: .8, rough: .55, tint: [1.7, 1.7, 1.68], land: 1 }, w_metal: { map: 'b_metal', nr: 'b_metal_n', scan: 1, wall: 1, nt: 2, bump: 1.6, rv: .6, rough: .45, tint: [2, 2, 2], land: 1 },
+  r_slate: { map: 'r_slate', nr: 'r_slate_n', scan: 1, wall: 1, nt: 2.1, bump: 2.4, rv: .8, rough: .5, land: 1, tint: [1.75, 1.75, 1.72] }, r_grey: { map: 'r_grey', nr: 'r_grey_n', scan: 1, wall: 1, nt: 6.2, bump: 2.2, rv: .8, rough: .72, land: 1, tint: [1.55, 1.5, 1.45] }, r_clay: { map: 'r_clay', nr: 'r_clay_n', scan: 1, wall: 1, nt: 4.1, bump: 2.4, rv: .8, rough: .8, land: 1, tint: [1.6, 1.45, 1.35] }, r_red: { map: 'r_red', nr: 'r_red_n', scan: 1, wall: 1, nt: 3.4, bump: 2.2, rv: .8, rough: .78, land: 1 },
+  w_far: { rough: .9, land: 1 }, w_open: { map: 'w_open', nr: 'w_open_n', open: 'w_room', land: 1, rough: .6, off: -3 }, w_cloth: { nr: 'b_plaster_n', nt: 3.5, bump: .35, rv: .25, rough: .92, land: 1 }, w_band: { map: 'b_plaster', nr: 'b_plaster_n', scan: 1, wall: 1, nt: 2.4, bump: 1, rv: .6, rough: .88, tint: [2, 2, 2], land: 1, off: -1.5 }, p_ao: { soft: 1, blend: 1, rough: 1, off: -1, land: 1 }, l_patch: { map: 'asphalt', nr: 'p_asphalt', scan: 1, twice: 1, nt: 2.1, bump: 3, rv: 1.3, rough: .88, tint: [1, 1, 1.02], land: 1, car: 1, wet: 1, off: -1 }, l_tar: { rough: .34, tint: [.022, .022, .023], land: 1, car: 1, wet: 1, off: -2 }, l_iron: { map: 'l_iron', nr: 'l_iron_n', scan: 1, nt: .55, bump: 2.2, rv: .8, rough: .5, metal: .55, land: 1, car: 1, wet: 1, off: -2 }, w_trim: { nr: 'p_paint', up: .7, nt: .9, bump: .7, rv: .8, rough: .5, land: 1 }, w_solar: { rough: .10, tint: [.011, .015, .032], land: 1 }, w_sign: { map: 'w_sign', blend: 1, rough: .5, off: -2, land: 1 },
+  // along the streets, built in props.js
+  p_hedge: { map: 'p_hedge', nr: 'p_hedge_n', scan: 1, wall: 1, nt: 1.15, bump: 1.5, rough: .8, land: 1 }, p_leaf: { map: 'p_hedge', nr: 'p_hedge_n', scan: 1, wall: 1, nt: 1.15, bump: 1, rough: .8, land: 1, dbl: 1, leafy: 1, tint: [1.15, 1.2, 1.05] }, p_steel: { nr: 'p_metal', up: .7, nt: .6, bump: 1.4, rv: 2.2, rough: .42, metal: .5, land: 1 }, p_rail: { nr: 'p_metal', up: .7, nt: .9, bump: 2, rv: 2.6, rough: .42, metal: .55, land: 1, car: 1, dbl: 1 },
+  p_conc: { map: 'l_conc', nr: 'l_conc_n', scan: 1, up: .7, nt: 3.2, bump: 1.8, rv: .8, rough: .9, land: 1 }, l_deck: { map: 'asphalt', nr: 'p_asphalt', scan: 1, twice: 1, nt: 3, bump: 2.6, rv: 1.3, rough: .84, tint: [1.34, 1.34, 1.36], land: 1, car: 1, wet: 1 },
+  p_sign: { map: 'p_sign', nr: 'p_metal', up: .7, nt: 1.1, bump: .5, rv: 1.2, rough: .42, land: 1 }, p_text: { map: 'p_text', nr: 'p_metal', up: .7, nt: 1.1, bump: .5, rv: 1.2, rough: .42, land: 1 }, p_mesh: { map: 'fence2', dbl: 1, blend: 1, rough: .5, land: 1 }, p_fleet: { inst: 1, auto: 1, rough: .3, land: 1 },
   ground_grass: { lawn: 1, rough: .95, track: 1, car: 1 }, ground_bank: { lawn: 1, rough: .95, track: 1 }, ground_forest: { det: 'forest', tile: 2.6, nr: 'p_forest', nt: 2.6, bump: 2, rv: .8, mean: [.0743, .0635, .0301], tint: [.62, .66, .55], rough: .97, track: 1 },
   gravel_trap: { map: 'gravel', nr: 'p_gravel', scan: 1, twice: 1, nt: 2.2, bump: 2, rv: .8, rough: .95, track: 1, car: 1 }, armco_steel: { car: 1, map: 'armco_zn2', nr: 'p_metal', up: 1.1, nt: 1.6, bump: 2.4, rv: 2.6, rough: .42, metal: .55, dbl: 1, glint: 1, tint: [1.25, 1.27, 1.3] }, armco_painted: { car: 1, map: 'armco_rww2', nr: 'p_metal', up: 1.1, nt: 1.6, bump: 2.4, rv: 2.2, rough: .5, dbl: 1 }, armco_graffiti: { car: 1, map: 'armco_gz3', nr: 'p_metal', up: 1.1, nt: 1.6, bump: 2.4, rv: 2.2, rough: .5, dbl: 1 },
   fence_cloth: { map: 'cloth', dbl: 1 }, wall_planks: { map: 'planks', dbl: 1 }, wall_parapet: { car: 1, map: 'parapet', dbl: 1, nr: 'p_concrete', up: .7, nt: 2, bump: 2, rv: .8 }, post_steel: { car: 1, nr: 'p_metal', up: .7, nt: .8, bump: 2.4, rv: 2.6, rough: .5, metal: .4, tint: [.38, .4, .41] }, post_concrete: { map: 'c_concrete', scan: 1, nr: 'p_concrete', up: .7, nt: 1.5, bump: 2, rv: .8, rough: .9, tint: [1.96, 2.09, 2.37] }, truss_steel: { nr: 'p_metal', up: .7, nt: .8, bump: 2.4, rv: 2.6, rough: .5, metal: .15, tint: [.6, .61, .6] },
@@ -250,6 +349,7 @@ let sheet; function noise() { if (sheet) return sheet; const n = 64, k = 4, N = 
 // buildings: every wall is mapped to whole windows and whole floors. The tint is divided by the colour of the scanned plaster or cladding.
 const wallsOf = (map, k, o) => ({ map, nr: map + '_n', facade: 1, bump: 1, rough: .8, tint: k, ...o });
 Object.assign(MATS, { b_house: wallsOf('b_house', [1.02, 1.05, 1.09]), b_comm: wallsOf('b_comm', [1.55, 1.58, 1.55]), b_metal: wallsOf('b_metal', [1.7, 1.7, 1.7]), b_hall: wallsOf('b_hall', [1.75, 1.72, 1.66]), b_plaster: wallsOf('b_plaster', [1.45, 1.45, 1.45]), b_roof: wallsOf('b_roof', [2, 2, 2]), b_flat: { map: 'c_concrete', scan: 1, nr: 'p_concrete', nt: 3, bump: 2, rv: .8, rough: .9, tint: [2.6, 2.8, 3.2] } });
+for (const n of ['house', 'comm', 'metal', 'plaster', 'roof', 'flat', 'hall']) MATS['h_' + n] = { ...MATS['b_' + n], land: 1 }; // the same for buildings out in the country
 
 export class World {
   constructor(track, quality) {
@@ -259,31 +359,31 @@ export class World {
   async init() {
     const names = new Set(), nr = new Set(); for (const m of Object.values(MATS)) { if (m.map) names.add(m.map); if (m.det) names.add(m.det); if (m.nr) nr.add(m.nr); }
     const big = this.Q.aniso, ground = new Set(['asphalt', 'slab3', 'paint', 'kerb3', 'strips', 'scrawl', 'gravel', 'c_concrete']); const jobs = [];
-    for (const n of names) jobs.push(texture(`tex/${n}.webp`, { aniso: ground.has(n) ? big : 2 }).then(t => this.tex[n] = t)); for (const n of nr) jobs.push(texture(`tex/${n}.webp`, { srgb: false, aniso: /asph|paint|grav/.test(n) ? 4 : 2 }).then(t => this.tex[n] = t));
+    for (const n of names) if (!/^[lrw]_|^p_(hedge|sign|text)/.test(n)) jobs.push(texture(`tex/${n}.webp`, { aniso: ground.has(n) ? big : 2 }).then(t => this.tex[n] = t)); for (const n of nr) if (!/^[lrw]_|^p_hedge/.test(n)) jobs.push(texture(`tex/${n}.webp`, { srgb: false, aniso: /asph|paint|grav/.test(n) ? 4 : 2 }).then(t => this.tex[n] = t));
     let far, terr, town; jobs.push(json('far.json').then(b => far = b), json('terrain.json').then(b => terr = b), json('houses.json').then(b => town = b), texture('sky.webp', { mips: false, repeat: true }).then(t => this.skyTex = t), texture('sky2.webp', { mips: false, repeat: true }).then(t => this.sky2 = t), texture('veg/turf_a.webp', { aniso: big }).then(t => U.uTurfA.value = t), (this.flora = new Flora(this)).init(this.scene)); await Promise.all(jobs);
     this._sky(); this._terrain(terr); this._far(far); this._town(town);
   }
   material(name, tile) {
-    const m = { ...DEF, ...(MATS[name] || {}) }, D = {}, map = m.map && this.tex[m.map]; if (map) D.MAP = 1; if (m.det) D[m.photo ? 'PHOTO' : 'GROUND'] = 1; if (m.nr && this.Q.detail) { D.NR = 1; if (m.twice) D.TWICE = 1; if (m.paint) D.PAINT = 1; } if (m.scan) D.SCAN = 1; if (m.grime) D.GRIME = 1; if (m.facade) { D.FACADE = 1; delete D.NR; if (name === 'b_roof') D.ROOFY = 1; } if (/^(ground_|terrain_|b_)/.test(name)) D.SUNMAP = 1; if (m.up) D.UPRIGHT = m.up.toFixed(2); if (m.track && tile) D.TRACK = 1; if (m.road && tile) D.ROAD = 1; if (m.dbl) D.DOUBLE = 1; if (m.car) D.CARSH = 1; if (m.glint) D.GLINT = 1; if (m.wet) D.WETTABLE = 1; if (m.lawn) D.LAWN = 1; if (m.blend) D.BLEND = 1;
-    const M = new THREE.ShaderMaterial({ defines: D, vertexShader: VERT, fragmentShader: FRAG, side: m.dbl ? THREE.DoubleSide : THREE.FrontSide, transparent: !!m.blend, depthWrite: !m.blend, ...(m.blend ? KEEP : {}), uniforms: { ...U, uMap: { value: map || this.blank }, uDet: { value: m.det ? this.tex[m.det] : this.blank }, uNR: { value: m.nr ? this.tex[m.nr] : this.blank }, uTint: { value: new THREE.Vector3(...m.tint) }, uMean: { value: new THREE.Vector3(...(m.mean || [1, 1, 1])) }, uTile: { value: m.tile || 1 }, uRough: { value: m.rough }, uMetal: { value: m.metal || 0 }, uBump: { value: m.bump || 0 }, uNTile: { value: m.nt || 1 }, uRV: { value: m.rv || 0 }, uNoise: { value: noise() }, uPatch: { value: patches() }, uLen: { value: tile ? tile.len : 1 }, uAlpha: { value: 1 }, uShade: { value: tile ? tile.shade : this.blank }, uLine: { value: tile ? tile.line : this.blank } } });
+    const m = { ...DEF, ...(MATS[name] || {}) }, D = {}, map = m.map && this.tex[m.map]; if (map) D.MAP = 1; if (m.det) D[m.photo ? 'PHOTO' : 'GROUND'] = 1; if (m.nr && this.Q.detail) { D.NR = 1; if (m.twice) D.TWICE = 1; if (m.paint) D.PAINT = 1; } if (m.scan) D.SCAN = 1; if (m.grime) D.GRIME = 1; if (m.facade) { D.FACADE = 1; delete D.NR; if (/^[bh]_roof$/.test(name)) D.ROOFY = 1; } if (/^(ground_|terrain_|b_)/.test(name) || m.land) D.SUNMAP = 1; if (m.land) { D.LAND = 1; if (m.tar) D.TARRED = 1; if (m.lane) D.LANE = 1; if (m.far) D.FARLAND = 1; if (m.ring) D.RING = 1; if (m.nature) D.NATURE = 1; if (m.inst) D.INST = 1; if (m.auto) D.AUTO = 1; if (m.leafy) D.LEAFY = 1; if (m.soft) D.SOFT = 1; if (m.wall) D.WALL = 1; if (m.open) { D.OPEN = 1; delete D.NR; delete D.MAP; } } if (m.up) D.UPRIGHT = m.up.toFixed(2); if (m.track && tile) D.TRACK = 1; if (m.road && tile) D.ROAD = 1; if (m.dbl) D.DOUBLE = 1; if (m.car) D.CARSH = 1; if (m.glint) D.GLINT = 1; if (m.wet) D.WETTABLE = 1; if (m.lawn) D.LAWN = 1; if (m.blend) D.BLEND = 1;
+    const M = new THREE.ShaderMaterial({ defines: D, vertexShader: VERT, fragmentShader: FRAG, side: m.dbl ? THREE.DoubleSide : THREE.FrontSide, transparent: !!m.blend, depthWrite: !m.blend, ...(m.blend ? KEEP : m.leafy ? { alphaToCoverage: true, ...LEAF } : {}), uniforms: { ...U, uMap: { value: map || this.blank }, uDet: { value: m.det ? this.tex[m.det] : m.open ? this.tex[m.open] : this.blank }, uNR: { value: m.nr ? this.tex[m.nr] : this.blank }, uTint: { value: new THREE.Vector3(...m.tint) }, uMean: { value: new THREE.Vector3(...(m.mean || m.nature || [1, 1, 1])) }, uTile: { value: m.tile || 1 }, uRough: { value: m.rough }, uMetal: { value: m.metal || 0 }, uBump: { value: m.bump || 0 }, uNTile: { value: m.nt || 1 }, uRV: { value: m.rv || 0 }, uPal: { value: PALETTE }, uNoise: { value: noise() }, uPatch: { value: patches() }, uLen: { value: tile ? tile.len : 1 }, uAlpha: { value: 1 }, uShade: { value: tile ? tile.shade : this.blank }, uLine: { value: tile ? tile.line : this.blank } } });
     if (m.off) { M.polygonOffset = true; M.polygonOffsetFactor = m.off * .5; M.polygonOffsetUnits = m.off * 2; } return M;
   }
   // a material for a stretch of track. Used ones wait here for the next stretch, so no shader is ever built while driving
   borrow(name, tile) { const m = (this.idle[name] ||= []).pop(); if (!m) return this.material(name, tile); m.uniforms.uLen.value = tile.len; m.uniforms.uShade.value = tile.shade; m.uniforms.uLine.value = tile.line; m.uniformsNeedUpdate = true; return m; }
   // one of everything the circuit can show, in the vertex layout the real meshes have
-  samples(tile) { const o = [], g = scenery({ v: new Uint32Array(24), idx: new Uint16Array([0, 1, 2]), b: [0, 0, 0, 0, 0, 0] }); for (const n in MATS) { const m = MATS[n], own = m.track || m.car, L = own ? [this.shared(n), this.material(n, tile)] : [this.shared(n)]; if (own) (this.idle[n] ||= []).push(L[1]); for (const q of L) { const e = this._cells(this._mesh(g, q, [0, 0, 0])); e.frustumCulled = false; if (/^(road_|ground_|kerb_paint|armco_steel|runoff)/.test(n)) e.layers.enable(1); o.push(e); } } return o; }
+  samples(tile) { const o = [], g = scenery({ v: new Uint32Array(24), idx: new Uint16Array([0, 1, 2]), b: [0, 0, 0, 0, 0, 0] }); for (const n in MATS) { const m = MATS[n], own = m.track || m.car; if (m.land) continue; const L = own ? [this.shared(n), this.material(n, tile)] : [this.shared(n)]; if (own) (this.idle[n] ||= []).push(L[1]); for (const q of L) { const e = this._cells(this._mesh(g, q, [0, 0, 0])); e.frustumCulled = false; if (/^(road_|ground_|kerb_paint|armco_steel|runoff)/.test(n)) e.layers.enable(1); o.push(e); } } return o; }
   shared(name) { return this.mats[name] || (this.mats[name] = this.material(name)); }
   // A mesh is a row of cells, each in full and in a simplified version whose error is far below a pixel where it is used.
   // Every frame only the cells in view are drawn, all in one call. k comes from the file: cells, then x, y, z, radius (dm), triangles full, far.
-  _cells(me, k) {
+  _cells(me, k, lv) {
     me.isBatchedMesh = true; me._multiDrawInstances = me._colorsTexture = me.colorTexture = me._matricesTexture = me._indirectTexture = null; const n = k ? k[0] : 1, p = me.position, B = me.geometry.index.array.BYTES_PER_ELEMENT * 3; me._multiDrawStarts = new Int32Array(n); me._multiDrawCounts = new Int32Array(n); me._multiDrawCount = 1; if (!k) { me._multiDrawCounts[0] = me.geometry.index.count; return me; }
     const c = new Float32Array(n * 4), d = new Int32Array(n * 4); let a = 0; for (let i = 0; i < n; i++) { const o = 1 + i * 6; c[i * 4] = k[o] * .1 + p.x; c[i * 4 + 1] = k[o + 1] * .1 + p.y; c[i * 4 + 2] = k[o + 2] * .1 + p.z; c[i * 4 + 3] = k[o + 3] * .1; d[i * 4] = a * B; d[i * 4 + 1] = k[o + 4] * 3; a += k[o + 4]; } const full = a; for (let i = 0; i < n; i++) { const t = k[1 + i * 6 + 5]; d[i * 4 + 2] = t ? a * B : d[i * 4]; d[i * 4 + 3] = t ? t * 3 : d[i * 4 + 1]; a += t; }
-    me._multiDrawCounts[0] = full * 3; me.geometry.setDrawRange(0, full * 3); me.cell = { n, c, d, b: me.geometry.index.array.BYTES_PER_ELEMENT }; me.frustumCulled = false; return me;
+    me._multiDrawCounts[0] = full * 3; me.geometry.setDrawRange(0, full * 3); me.cell = { n, c, d, b: me.geometry.index.array.BYTES_PER_ELEMENT, lv: lv && Int32Array.from(lv, v => v * 3) }; me.frustumCulled = false; return me;
   }
   // f: what the camera sees, p: where it is, near: up to where the full version is needed
   cull(f, p, near, layer) {
-    const P = f.planes, x = p.x, y = p.y, z = p.z, go = G => { for (const me of G.children) { const q = me.cell; if (!q || layer && !(me.layers.mask & layer)) continue; const c = q.c, d = q.d, S = me._multiDrawStarts, N = me._multiDrawCounts; let m = 0, end = -1; cells: for (let i = 0, o = 0; i < q.n; i++, o += 4) { const X = c[o], Y = c[o + 1], Z = c[o + 2], r = -c[o + 3]; for (let k = 0; k < 6; k++) { const e = P[k], v = e.normal; if (v.x * X + v.y * Y + v.z * Z + e.constant < r) continue cells; } const dx = X - x, dy = Y - y, dz = Z - z, l = near - r, far = dx * dx + dy * dy + dz * dz > l * l ? 2 : 0, a = d[o + far], t = d[o + far + 1]; if (a === end) N[m - 1] += t; else { S[m] = a; N[m++] = t; } end = a + t * q.b; } me._multiDrawCount = m; me.visible = m > 0; } };
-    for (const t of this.tiles.values()) if (t.G.visible) go(t.G); for (const G of this.far) if (G.visible) go(G); if (!layer) { go(this.terrain); for (const G of this.houses) if (G.visible) go(G); }
+    const ld = (this.Q.lod || 1) * near / 120, l0 = 20 * ld, l1 = 45 * ld, l2 = 120 * ld, l3 = 300 * ld; near *= this.land?.on ? this.Q.lod || 1 : 1; const P = f.planes, x = p.x, y = p.y, z = p.z, go = G => { for (const me of G.children) { const q = me.cell; if (!q || layer && !(me.layers.mask & layer)) continue; const c = q.c, d = q.d, S = me._multiDrawStarts, N = me._multiDrawCounts; let m = 0, end = -1; const off = q.off; cells: for (let i = 0, o = 0; i < q.n; i++, o += 4) { if (off && off[i]) continue; const X = c[o], Y = c[o + 1], Z = c[o + 2], r = -c[o + 3]; for (let k = 0; k < 6; k++) { const e = P[k], v = e.normal; if (v.x * X + v.y * Y + v.z * Z + e.constant < r) continue cells; } const dx = X - x, dy = Y - y, dz = Z - z; if (q.lv) { const e = Math.sqrt(dx * dx + dy * dy + dz * dz) + r * .5 /* r is negative here */, t = q.lv[i * 5 + (e < l0 ? 0 : e < l1 ? 1 : e < l2 ? 2 : e < l3 ? 3 : 4)]; if (!t) continue; S[m] = d[o]; N[m++] = t; end = -1; continue; } const l = near - r, far = dx * dx + dy * dy + dz * dz > l * l ? 2 : 0, a = d[o + far], t = d[o + far + 1]; if (a === end) N[m - 1] += t; else { S[m] = a; N[m++] = t; } end = a + t * q.b; } me._multiDrawCount = m; me.visible = m > 0; } };
+    if (this.land?.on) for (const G of this.land.groups) if (G.visible) go(G); for (const t of this.tiles.values()) if (t.G.visible) go(t.G); for (const G of this.far) if (G.visible) go(G); if (!layer) { if (this.terrain.visible) go(this.terrain); for (const G of this.houses) if (G.visible) go(G); }
   }
   _mesh(g, mat, c, order = 0) { const m = new THREE.Mesh(g, mat); m.position.set(c[0], c[1], c[2]); m.updateMatrix(); m.updateMatrixWorld(true); m.matrixAutoUpdate = false; m.matrixWorldAutoUpdate = false; m.renderOrder = order; return m; }
   _terrain(j) { const C = blocks(j); this.terrain = new THREE.Group(); for (const g of C.g) this.terrain.add(this._cells(this._mesh(scenery(g), this.shared(g.m), C.c, 5), g.k)); this.scene.add(this.terrain); }
@@ -321,12 +421,12 @@ export class World {
   // hand one mesh to the GPU now by drawing it into a single pixel; otherwise a whole tile would arrive in the frame it first shows
   _upload(me) { const r = this.r; if (!r) return; const U1 = this.u1 || (this.u1 = { s: new THREE.Scene(), t: new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: this.Q.msaa, depthBuffer: true, resolveDepthBuffer: false }), c: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1) }); U1.s.matrixWorldAutoUpdate = false; me.frustumCulled = false; U1.s.children[0] = me; const was = r.getRenderTarget(); r.setRenderTarget(U1.t); r.render(U1.s, U1.c); r.setRenderTarget(was); U1.s.children.length = 0; me.frustumCulled = true; }
   // turn waiting groups into meshes, a few milliseconds a frame
-  pump(ms = 1.2) { const t0 = performance.now(), most = ms > 100 ? 1e12 : 220e3; let sent = 0; while (this.queue.length && sent < most && performance.now() - t0 < ms) { const [tile, C, q] = this.queue.shift(); if (tile.dead) continue; const m = MATS[q.m] || {}; const mat = m.track || m.car ? tile.mats[q.m] || (tile.mats[q.m] = this.borrow(q.m, tile)) : this.shared(q.m); sent += q.v.byteLength + q.idx.byteLength; const me = this._cells(this._mesh(scenery(q), mat, C.c, m.blend ? 60 : m.off ? 3 : m.track ? 2 : 1), q.k); this._upload(me); me.frustumCulled = false; if (/^(road_|ground_|kerb_paint|armco_steel|runoff)/.test(q.m)) me.layers.enable(1); tile.G.add(me); if (/^(sign_print|board_print|post_numbers)$/.test(q.m)) { const fr = frames(q); if (fr) { const e = this._cells(this._mesh(scenery(fr), this.shared('sign_steel'), C.c, 1), fr.k); this._upload(e); e.frustumCulled = false; tile.G.add(e); } } if (--tile.left === 0) { tile.ready = true; tile.G.visible = true; this.onTile?.(tile); } } }
+  pump(ms = 1.2) { const t0 = performance.now(), most = ms > 100 ? 1e12 : 220e3; let sent = 0; while (this.queue.length && sent < most && performance.now() - t0 < ms) { const [tile, C, q] = this.queue.shift(); if (tile.dead) continue; if (this.clip && !tile.land) { this.clip(q, tile, C.c); if (!q.idx.length) { if (--tile.left === 0) { tile.ready = true; tile.G.visible = true; } continue; } } const m = MATS[q.m] || {}; const mat = (m.track || m.car) && !m.land ? tile.mats[q.m] || (tile.mats[q.m] = this.borrow(q.m, tile)) : this.shared(q.m); sent += q.v.byteLength + q.idx.byteLength; const me = this._cells(this._mesh(scenery(q), mat, C.c, m.blend ? 60 : m.off ? 3 : m.track ? 2 : 1), q.k, q.lv); this._upload(me); me.frustumCulled = false; me.name = q.m; if (/^(road_|ground_|kerb_paint|armco_steel|runoff)/.test(q.m)) me.layers.enable(1); tile.G.add(me); if (/^(sign_print|board_print|post_numbers)$/.test(q.m)) { const fr = frames(q); if (fr) { const e = this._cells(this._mesh(scenery(fr), this.shared('sign_steel'), C.c, 1), fr.k); this._upload(e); e.frustumCulled = false; tile.G.add(e); } } if (--tile.left === 0) { tile.ready = true; tile.G.visible = true; this.onTile?.(tile); } } }
   update(s, cam, dt, busy, mirror) {
-    if (!busy) this.pump(); if (--this.look < 0 || Math.abs(this.T.gap(s, this.lookS)) > 12) { this.look = 10; this.lookS = s; const want = this.wantTiles(s); for (const t of want) if (!this.tiles.has(t)) this._loadTile(t).catch(() => {});
-      for (const [t, o] of this.tiles) if (!want.includes(t)) { const [a, b] = this.span(t); if (this.T.gap(s, a) > 900 || this.T.gap(s, b) < -420) { o.dead = true; this.scene.remove(o.G); for (const m of o.G.children) m.geometry.dispose(); for (const [n, m] of Object.entries(o.mats)) (this.idle[n] ||= []).push(m); o.shade.dispose(); o.line.dispose(); this.tiles.delete(t); } } }
+    if (!busy) this.pump(); if (--this.look < 0 || Math.abs(this.T.gap(s, this.lookS)) > 12) { this.look = this.land ? 24 : 10; this.lookS = s; const want = this.wantTiles(s); for (const t of want) if (!this.tiles.has(t)) this._loadTile(t).catch(() => {});
+      for (const [t, o] of this.tiles) if (!want.includes(t)) { const [a, b] = this.span(t); if (this.land || this.T.gap(s, a) > 900 || this.T.gap(s, b) < -420) { o.dead = true; this.scene.remove(o.G); for (const m of o.G.children) m.geometry.dispose(); for (const [n, m] of Object.entries(o.mats)) (this.idle[n] ||= []).push(m); o.shade.dispose(); o.line.dispose(); this.tiles.delete(t); } } }
     // how far you can see: where the haze lets less than 2% through, nothing needs to be drawn. Landscape shapes stay, they end in the same haze as the sky
-    const p = cam.position, F = this.far, far = this.sight = Math.min(4000, 4 / U.uFog.value.x), a2 = Math.min(3600, far + 700) ** 2, b2 = Math.min(2600, far + 700) ** 2; for (const h of this.houses) h.visible = h.c.distanceToSquared(p) < a2; for (let i = 0; i < F.length; i++) { const n = this.tiles.get(i); F[i].visible = !(n && n.ready) && F[i].c.distanceToSquared(p) < b2; }
+    const p = cam.position, F = this.far, far = this.sight = Math.min(4000, 4 / U.uFog.value.x), a2 = Math.min(3600, far + 700) ** 2, b2 = Math.min(2600, far + 700) ** 2; if (!this.land) for (const h of this.houses) h.visible = h.c.distanceToSquared(p) < a2; for (let i = 0; i < F.length; i++) { const n = this.tiles.get(i); F[i].visible = !this.land && !(n && n.ready) && F[i].c.distanceToSquared(p) < b2; }
     U.uCam.value.copy(p); U.uTime.value += dt; this.flora.update(cam, busy, mirror);
   }
   // standing water under a tyre, 0-1, from the hollows of the scanned surface

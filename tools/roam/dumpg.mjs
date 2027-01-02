@@ -1,0 +1,4 @@
+// triangles of the circuit: ground kinds -> 2D outline, rails -> barrier lines
+import fs from'fs';import{ready,pack}from'/home/user/nordschleife/js/unpack.js';await ready;const A='/home/user/nordschleife/assets/';const out={};
+for(let t=0;t<26;t++){const j=JSON.parse(fs.readFileSync(A+`tiles/${String(t).padStart(2,'0')}.json`)),p=pack(j,true);for(const g of p.g){const o=out[g.m]||=(out[g.m]={P:[],S:[],n:0,t:0});let lim=j.g[p.g.indexOf(g)].k;let full=g.idx.length;if(lim){full=0;for(let i=0;i<lim[0];i++)full+=lim[1+i*6+4]*3;}const q=new Float32Array(full*3),s=new Float32Array(full*2);for(let i=0;i<full;i++){const v=g.idx[i];for(let k=0;k<3;k++)q[i*3+k]=g.pos[v*3+k]+j.c[k];s[i*2]=g.sd[v*2];s[i*2+1]=g.sd[v*2+1];}o.P.push(Buffer.from(q.buffer));o.t+=full/3;}}
+fs.mkdirSync('roam/circ',{recursive:true});for(const m in out){fs.writeFileSync('roam/circ/'+m+'.f32',Buffer.concat(out[m].P));}console.log(Object.entries(out).map(([m,o])=>m+' '+o.t).join(', '));

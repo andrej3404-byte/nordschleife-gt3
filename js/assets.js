@@ -1,6 +1,6 @@
 // Fetching files and handing them to three.js.
 import * as THREE from 'three';
-import { ready, pack, track, blocks } from './unpack.js';
+import { country, ready, pack, track, blocks } from './unpack.js';
 export { ready, pack, track };
 
 export const opts = { half: false, r: null, sq: null }; // r: the renderer, sq: the texture squeezer (astc.js)
@@ -34,6 +34,7 @@ let wk, seq = 0; const wait = new Map();
 try { wk = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' }); wk.onmessage = ({ data }) => { const w = wait.get(data.id); wait.delete(data.id); data.err ? w[1](new Error(data.err)) : w[0](data.o); }; wk.onerror = () => { wk = null; for (const w of wait.values()) w[1](new Error('worker')); wait.clear(); }; } catch { wk = null; }
 export async function tilePack(path) { if (wk) try { return await new Promise((ok, no) => { const id = ++seq; wait.set(id, [ok, no]); wk.postMessage({ id, url: new URL(BASE + path, document.baseURI).href }); }); } catch { } return blocks(await json(path)); }
 
+export async function landPack(path) { if (wk) try { return await new Promise((ok, no) => { const id = ++seq; wait.set(id, [ok, no]); wk.postMessage({ id, land: 1, url: new URL(BASE + path, document.baseURI).href }); }); } catch { } return country(await json(path)); }
 // the sunlight map of a tile, decoded in the background; null where the browser cannot do that there
 export async function shadePack(path) { if (!wk) return null; try { return await new Promise((ok, no) => { const id = ++seq; wait.set(id, [ok, no]); const at = p => new URL(BASE + p, document.baseURI).href; wk.postMessage({ id, img: at(path.replace(/(\d+\.webp)$/, 'a$1')), url: at(path) }); /* sunlight, and beside it the small shadows at the foot of things */ }); } catch { return null; } }
 export async function texture(path, { srgb = true, repeat = true, aniso = 4, mips = true, flip = false, keep = false, two = false, one = false, squeeze = srgb } = {}) {

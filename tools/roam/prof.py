@@ -1,0 +1,1 @@
+import cProfile,pstats,sys,time;t=time.time();sys.path.insert(0,'roam');import surf;print('load',round(time.time()-t,1));p=cProfile.Profile();p.enable();r=surf.tile(9,7);p.disable();print(len(r['q']),len(r['tr']));pstats.Stats(p).sort_stats('cumtime').print_stats(16)
