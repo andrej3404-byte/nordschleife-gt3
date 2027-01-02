@@ -88,6 +88,7 @@ Poly Haven (CC0), and the car models named in the credits.
 `tools/test/`, run with Node and Playwright against a local server (`srv.mjs <folder> 8102`).
 `chk.sh` syntax; `roamt.mjs A|B` free roam; `lodt.mjs` detail setting; `perf.mjs race|roam1|roam2` cost of a picture; `abl.mjs` cost by kind; `roammem.mjs` graphics memory;
 `ctl`, `uit A|B|C`, `mt`, `padt "<controller name>" PS5` controls and settings; `rec4` replay; `small` small screens; `rvd.mjs` + `rv.sh` pictures from any spot.
+Web app and offline start: `srvroot.mjs <folder> 8109`, then `tools/app/t.mjs`.
 Their speeds come from a computer without a graphics chip: compare them only with each other.
 
 ## Releasing
